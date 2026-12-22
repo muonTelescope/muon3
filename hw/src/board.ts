@@ -40,6 +40,8 @@ export class Board {
   vias: Via[] = [];
   zones: Zone[] = [];
   holes: Hole[] = [];
+  /** Allow plane and signal vias inside SMD pads (needs filled + capped vias). */
+  viaInPad = true;
   silk: { layer: "top" | "bottom"; a: Pt; b: Pt; w: number }[] = [];
   texts: { layer: "top" | "bottom"; at: Pt; text: string; size: number; rot: number }[] = [];
 

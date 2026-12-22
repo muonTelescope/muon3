@@ -4,13 +4,15 @@ import { Board, RULES, ROUTE_LAYERS, TOP, BOT, type WPad } from "./board.ts";
 import { type Pt, pointInPoly, distPtPoly, distPtSeg, bboxOf, rectPoly, apply } from "./geom.ts";
 import { mst } from "./svg.ts";
 
+/** Narrowest copper a power net may shrink to next to its pads (default RULES.track). Set by boards that need more. */
+export const POWER_NECK: Record<string, number> = {};
 export type NetClass = { width: number; halfClear: number; neck?: number };
 export const PLANE = new Set(["GND"]);
 // HV class (up to 85 V): the boost switch node, rectified output, bias distribution and dividers.
-const HV_NETS = /^(HV|HV_SW|HV_RAW|HV_FB_MID|HVJ\d|HV_MON_MID)$/;
+const HV_NETS = /^(HV|HV_SW|HV_RAW|HV_FB_MID|HVJ\d|HV_MON_MID|HV_IN|HV_D|HV_LED|HV_EXT|HV_GEN)$/; // HV_IN/HV_D/HV_LED: bench board external bias input
 // IPC-2221 external 1 oz, ≤20 °C rise: 1.78 A (ILIM cap) -> 0.44 mm; per-cell branch ≤0.45 A.
-const POWER_W: Record<string, number> = {
-  "5V": 0.5, "3V3": 0.4, "3V3A": 0.3, HV_SW: 0.3, // USB 5 V feeds the LDOs + 136 mA boost pulses
+export const POWER_W: Record<string, number> = {
+  "5V": 0.5, "3V3": 0.4, "3V3A": 0.3, "1V2": 0.3, HV_SW: 0.3, // USB 5 V feeds the LDOs + 136 mA boost pulses
 };
 /** Raster quantisation margin: the grid router plans with clearance + 2×GRID_MARGIN, DRC checks the true rule. */
 const GRID_MARGIN = 0.04;
@@ -21,7 +23,7 @@ export function netClass(net: string): NetClass {
   const hc = RULES.clearance / 2 + GRID_MARGIN;
   // HV ≤ 80 V at ≤ 1.7 mA: IPC-2221 B4 (coated external) 0.13 mm, B1 (internal) 0.10 mm; we keep ≥ 0.26 mm to anything
   if (HV_NETS.test(net)) return { width: 0.2, halfClear: 0.2 + GRID_MARGIN + 0.03, neck: RULES.track };
-  if (POWER_W[net]) return { width: POWER_W[net], halfClear: hc, neck: RULES.track };
+  if (POWER_W[net]) return { width: POWER_W[net], halfClear: hc, neck: POWER_NECK[net] ?? RULES.track };
   return { width: RULES.track, halfClear: hc };
 }
 
@@ -136,6 +138,7 @@ export class Router {
   }
   viaLegal(c: number, n: number, hc: number) {
     if (this.drill[c]) return false;
+    if (!this.b.viaInPad && this.insideAnyPadCore(c)) return false; // open via in an SMD pad drains its solder
     const r = RULES.viaDia / 2 + hc;
     for (let L = 0; L < NL; L++) if (!this.legal(L, c, n, r)) return false;
     return true;
@@ -227,7 +230,8 @@ export class Router {
     const run = ++this.run, n = this.id(net), cls = netClass(net);
     const { g, from, stamp, legalCache, legalStamp } = this;
     const neck = this.neckZone(net, cls);
-    const halfW = (s: number) => (neck && neck.has(s % this.N) ? cls.neck! : cls.width) / 2;
+    const topOnly = POWER_NECK[net] !== undefined; // pads are on L1 only: inner and bottom copper keeps its full width
+    const halfW = (s: number) => (neck && neck.has(s % this.N) && (!topOnly || s < this.N) ? cls.neck! : cls.width) / 2;
     const layerCost = [1.3, 1.0, 1.15]; // top is for fan-out; inner signal layer preferred
     const viaCost = 25, turnCost = 0.3, softCost = 12;
     const bx0 = opts.box ? Math.floor(opts.box.x0 / this.pitch) : 0, bx1 = opts.box ? Math.ceil(opts.box.x1 / this.pitch) : this.nx;
@@ -352,7 +356,7 @@ export class Router {
     const cls = netClass(net);
     for (const p of this.pads.filter(p => p.net === net && !this.lockedPads.has(p) && (!only || only(p)))) {
       if (p.layer === "multi") continue; // through-hole pad already reaches the planes
-      const big = p.w * p.h >= 1.0;
+      const big = this.b.viaInPad && p.w * p.h >= 1.0;
       const src = this.padStates(p);
       const goal = (s: number) => {
         const c = s % this.N, L = Math.floor(s / this.N);

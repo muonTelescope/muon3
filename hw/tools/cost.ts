@@ -1,6 +1,5 @@
 // BOM + landed-cost model for N stations shipped to Berlin and the US.
 // JLC fee structure and freight/duty rates below are assumptions: edit here, everything else is computed.
-import { build } from "../src/design.ts";
 import { search, priceAt } from "./jlc.ts";
 
 export const FEES = {
@@ -21,13 +20,15 @@ export const FEES = {
 type Order = { name: string; pcbs: number; assembled: number; dest: "EU" | "US"; ship: number };
 
 async function main() {
-  const { W, H } = await import("../src/floorplan.ts");
+  const B = process.env.BOARD ? `../src/${process.env.BOARD}` : "../src"; // BOARD=tri: the 3-channel board
+  const { build } = await import(`${B}/design.ts`);
+  const { W, H } = await import(`${B}/floorplan.ts`);
   const { LAYERS } = await import("../src/board.ts");
   const area = Number(process.env.AREA_CM2 ?? (W * H) / 100);
   const c = await build();
   const lines = new Map<string, { lcsc: string; mpn: string; refs: string[] }>();
   for (const p of c.parts) {
-    if (p.lcsc === "TP") continue;
+    if (p.lcsc === "TP" || (p as any).dnp || /DNP/.test(p.value)) continue;
     const l = lines.get(p.lcsc) ?? { lcsc: p.lcsc, mpn: p.value, refs: [] };
     l.refs.push(p.ref); lines.set(p.lcsc, l);
   }
@@ -60,7 +61,7 @@ async function main() {
   };
 
   const orders: Order[] = [
-    { name: "Prototype → Berlin", pcbs: 5, assembled: 2, dest: "EU", ship: FEES.ship.proto },
+    { name: "Prototype → Berlin", pcbs: 5, assembled: Number(process.env.PROTO ?? 2), dest: "EU", ship: FEES.ship.proto },
     { name: "Production → GSU", pcbs: 100, assembled: 100, dest: "US", ship: FEES.ship.production },
   ];
   console.log(`${W}×${H} mm, ${LAYERS.length} layers, ${c.parts.length} placements, ${lines.size} LCSC lines (${extended} extended), ${joints} joints/board${sides === 2 ? ", two-sided (edge-SMA tabs)" : ""}`);

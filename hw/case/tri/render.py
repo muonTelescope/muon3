@@ -1,0 +1,79 @@
+# Cycles renders of the 3-tile station (run on Chimera):
+#   blender -b --factory-startup --python hw/case/tri/render.py -- CASE_DIR BOARD_GLB OUTDIR [scale] [samples] [views]
+# CASE_DIR: STL parts + params.json from model.py. BOARD_GLB: kicad-cli pcb export glb. Views: hero, rear, open, exploded, board, boardtop.
+import bpy, json, math, os, sys
+from mathutils import Vector, Matrix
+a = sys.argv[sys.argv.index("--") + 1:]; CASE, GLB, OUT = a[:3]; SCALE = float(a[3]) if len(a) > 3 else 1; SAMP = int(a[4]) if len(a) > 4 else 128
+VIEWS = (a[5] if len(a) > 5 else "hero,rear,open,exploded,board,boardtop").split(","); P = json.load(open(CASE + "/params.json")); mm = 0.001; os.makedirs(OUT, exist_ok=True)
+CX, CZ, L = P["CX"], P["CZ"], P["L"]
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"
+    pr = bpy.context.preferences.addons["cycles"].preferences
+    for t in ("OPTIX", "METAL"):
+        try: pr.compute_device_type = t; pr.get_devices(); [setattr(d, "use", True) for d in pr.devices]; sc.cycles.device = "GPU"; break
+        except Exception as e: print(t, e)
+    sc.cycles.samples = SAMP; sc.cycles.use_denoising = True
+    try: sc.cycles.denoising_use_gpu = True
+    except Exception: pass
+    sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; return sc
+def mat(n, c, r=.5, m=0., al=1., coat=0.):
+    x = bpy.data.materials.new(n); x.use_nodes = True; b = x.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (*c, 1); b.inputs["Roughness"].default_value = r; b.inputs["Metallic"].default_value = m; b.inputs["Alpha"].default_value = al; b.inputs["Coat Weight"].default_value = coat; return x
+def stl(n, m, d=(0, 0, 0)):
+    bpy.ops.wm.stl_import(filepath=f"{CASE}/{n}.stl", global_scale=mm); o = bpy.context.selected_objects[0]; o.name = n; o.data.materials.append(m); o.location = Vector(d) * mm; return o
+def studio(sc, c, s, floor):
+    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; b = w.node_tree.nodes["Background"]; b.inputs[0].default_value = (.80, .84, .90, 1); b.inputs[1].default_value = .35
+    bpy.ops.mesh.primitive_plane_add(size=30 * s, location=(c[0], c[1], floor)); bpy.context.object.data.materials.append(mat("floor", (.55, .56, .58), .5))
+    for loc, e, z, col in (((-1.1, 1.3, 1.9), 42, 1.2, (1, .97, .92)), ((1.7, .6, 1.1), 16, 1.6, (.9, .95, 1)), ((.2, -1.7, 1.2), 24, 1, (1, 1, 1))):
+        l = bpy.data.lights.new("a", "AREA"); l.energy = e * s * s; l.size = z * s; l.color = col; o = bpy.data.objects.new("a", l); o.location = Vector(c) + Vector(loc) * s; sc.collection.objects.link(o); o.rotation_euler = (Vector(c) - o.location).to_track_quat("-Z", "Y").to_euler()
+def shoot(sc, name, tgt, az, el, dist, lens=60, res=(2000, 1300), ortho=None):   # az: 0 = from +y (behind), 180 = front
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam; t = Vector(tgt); e, z = math.radians(el), math.radians(az)
+    cam.location = t + Vector((math.cos(e) * math.sin(z), math.cos(e) * math.cos(z), math.sin(e))) * dist; cam.rotation_euler = (0, 0, 0) if el > 89 else (t - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = lens; cam.data.clip_start = .002
+    if ortho: cam.data.type = "ORTHO"; cam.data.ortho_scale = ortho
+    sc.render.resolution_x, sc.render.resolution_y = (int(v * SCALE) for v in res); sc.render.filepath = f"{OUT}/tri_{name}.png"; bpy.ops.render.render(write_still=True); print("wrote", sc.render.filepath)
+def board(place=None):
+    old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=GLB); new = [o for o in bpy.data.objects if o not in old]
+    MK = dict(mask=mat("mask", (.006, .10, .035), .34, 0, .94, .3), silk=mat("silk", (.92, .92, .88), .55), copper=mat("cu", (.95, .55, .35), .28, 1), pad=mat("enig", (.86, .87, .88), .25, 1), via=None, body=mat("fr4", (.62, .55, .30), .6)); MK["via"] = MK["pad"]
+    for o in new:
+        if o.type != "MESH": continue
+        n = (o.data.name + " " + o.name).lower()
+        if n.startswith("muon3"):
+            k = "mask" if "soldermask" in n else "silk" if "silk" in n else "copper" if "copper" in n else "pad" if "_pad" in n else "via" if "_via" in n else "body"; o.data.materials.clear(); o.data.materials.append(MK[k])
+        else:
+            for s in o.material_slots:
+                b = s.material and s.material.use_nodes and s.material.node_tree.nodes.get("Principled BSDF")
+                if b: r, g, bl, _ = b.inputs["Base Color"].default_value; metal = abs(r - g) < .06 and abs(g - bl) < .06 and r > .45 or (r > .6 and g > .45 and bl < .35); b.inputs["Metallic"].default_value = .9 if metal else 0; b.inputs["Roughness"].default_value = .28 if metal else .45
+    if place: 
+        for o in new:
+            if o.parent is None: o.matrix_world = place @ o.matrix_world
+    return new
+# board x -> -x, board up (y down negative in the GLB) -> +z, board normal -> +y; GLB: x 0..W, y -H..0, z 0 = underside
+def place(dy=0): return Matrix.Translation(((CX + 42) * mm, (P["YB"] + dy) * mm, (CZ + 27) * mm)) @ Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+def cable(i, dy, m, lidoff=0):   # coax: SiPM cap -> panel slot -> jack
+    z, jx = P["zt"][i], P["jacks"][i]; cu = bpy.data.curves.new("c", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = .57 * mm; s = cu.splines.new("NURBS"); zs = CZ + 33
+    pts = [(P["COUP"], L + 9, z), (P["COUP"] - 3, L + 13.4, z), (jx, L + 13.2, z + (zs - z) * .35), (jx, L + 13.2, zs - (6 if zs > z else -6)), (jx, P["YR"] - 1, zs), (jx, P["YB"] + 3 + dy, zs), (jx, P["YT"] + 2.0 + dy, CZ + 27), (jx, P["YT"] + 1.6 + dy, CZ + 24.5)]
+    s.points.add(len(pts) - 1); [setattr(p, "co", (*(Vector(q) * mm), 1)) for p, q in zip(s.points, pts)]; s.use_endpoint_u = True; s.order_u = 3; o = bpy.data.objects.new("coax", cu); bpy.context.scene.collection.objects.link(o); cu.materials.append(m)
+def station(view):
+    sc = reset(); pla = mat("abs", (.035, .04, .05), .55); acc = mat("abs2", (.93, .36, .06), .5); vin = mat("vinyl", (.012, .012, .014), .28, 0, 1, .4); sci = mat("scint", (.78, .84, .96), .25); brass = mat("m3", (.6, .61, .64), .3, 1); coax = mat("coax", (.75, .75, .78), .4)
+    X = view == "exploded"; op = view in ("open", "exploded"); E = lambda *v: v if X else (0, 0, 0)
+    stl("side_left", pla, E(-75, 0, 0)); stl("side_right", pla, E(75, 0, 0)); stl("bar_top", acc, E(0, -55, 0)); stl("bar_bottom", acc, E(0, -55, 0)); stl("rear_panel", pla, E(0, 55, 0))
+    for i in range(3): stl(f"tile_{i}", vin if i or not X else vin); stl(f"coupler_{i}", brass); stl(f"cap_{i}", acc, E(0, 24, 0))
+    if not (view == "open"): stl("lid", acc, E(0, 150, 0))
+    else: stl("lid", acc, (118, 40, 0)) if False else None
+    if op: board(place(95 if X else 0))
+    if view == "open": [cable(i, 0, coax) for i in range(3)]
+    sv = mat("screw", (.55, .56, .58), .3, 1)
+    for x, z in P["holes"]:
+        bpy.ops.mesh.primitive_cylinder_add(radius=2.75 * mm, depth=3 * mm, location=(x * mm, ((P["YL"] if view != "open" else P["YT"]) + 1.5 + (180 if X else 0)) * mm, z * mm), rotation=(math.pi / 2, 0, 0)); bpy.context.object.data.materials.append(sv)
+    c = (CX * mm, 100 * mm, 75 * mm); studio(sc, c, .42, (P["Z0"] - .2) * mm)
+    if view == "hero": shoot(sc, "hero", c, 148, 22, .82, 62)
+    if view == "rear": shoot(sc, "rear", (CX * mm, .12, .074), 32, 20, .82, 62)
+    if view == "open": shoot(sc, "open", (CX * mm, .2, .078), 22, 16, .46, 60)
+    if view == "exploded": shoot(sc, "exploded", (CX * mm, .16, .07), 52, 24, 1.32, 60, (2400, 1350))
+if __name__ == "__main__":
+    for v in VIEWS:
+        if v in ("hero", "rear", "open", "exploded"): station(v)
+        else:
+            sc = reset(); board(); c = (.042, -.027, .001); studio(sc, c, .17, -.004)
+            if v == "board": shoot(sc, "board", c, 205, 38, .19, 58)
+            else: shoot(sc, "board_top", c, 0, 90, .4, res=(2000, 1300), ortho=.0885)

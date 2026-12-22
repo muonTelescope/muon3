@@ -1,4 +1,4 @@
-"""Collect the assembly renders into hw/docs/assembly/ and fill the shape table in the top-level README.md.
+"""Collect the assembly renders into hw/docs/assembly/ and fill the shape table in hw/docs/earlier_designs.md.
 Reads hw/out/assembly/tileNN/manifest.json and hw/out/assembly/render/*.png (see build_assemblies.sh).
 Usage: python hw/case/assembly_doc.py"""
 import json, math, os, re, shutil, subprocess
@@ -49,7 +49,7 @@ pb = [os.path.join(DST, f"tile{n:02d}_panel_bare.png") for n in (1, 6, 12)]
 if all(os.path.exists(q) for q in pb):          # the three bare panels side by side
     subprocess.run(["magick", *pb, "-resize", "900x", "+append", os.path.join(DST, "panels_bare.png")], check=True)
 
-md = os.path.join(HW, "..", "README.md")
+md = os.path.join(HW, "docs", "earlier_designs.md")
 s = open(md).read()
 s = re.sub(r"<!-- SHAPES -->.*?<!-- /SHAPES -->", f"<!-- SHAPES -->\n{TABLE}\n<!-- /SHAPES -->", s, flags=re.S)
 open(md, "w").write(s)

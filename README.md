@@ -1,600 +1,304 @@
-# Muon3: a networked cosmic-ray muon station
+# Muon3: a low-cost cosmic-ray muon station
 
-**In plain English:** muons from cosmic-ray showers pass through us all the time. A plastic scintillator tile gives off a
-tiny flash when one crosses it. A silicon photomultiplier (SiPM) turns that flash into a current pulse, and a small board
-counts pulses that arrive in several stacked tiles at once. Muon3 is the next-generation station for the Georgia State
-University [gLOWCOST](https://cosmic.gsu.edu/) network: cheap, identical detectors in classrooms and labs that log how the
-muon rate follows air pressure, temperature and space weather.
-
-A station is **four decommissioned sPHENIX inner-HCal tiles** (Hamamatsu S12572-33-015P SiPMs), stacked 100 mm apart in a
-printed ABS frame. Each tile carries one wavelength-shifting fiber in a closed loop, under a reflective coating and a
-light-tight wrap. **One 337 × 40 mm, 4-layer, USB-powered board**, assembled by JLC on one side, stands behind the tiles with
-its long axis along the stack: its four channel cells sit right behind the four SiPM boards, so the four micro-coax cables are
-short (57 mm) and identical. The hub (USB-C, ESP32, bias supply, pressure/temperature) sits between tiles 1 and 2. A printed
-three-segment case covers the board. There is no display: the station reports over USB and Wi-Fi.
+Muons made by cosmic rays high in the atmosphere pass through us all the time. Muon3 counts them with **three stacked scintillator tiles**
+and **one small circuit board**. The muon rate changes with air pressure, temperature and space weather, so many identical stations make a useful
+network. Muon3 is designed for Georgia State University's [gLOWCOST](https://cosmic.gsu.edu/) network and reuses tiles from the
+sPHENIX experiment's inner hadronic calorimeter.
 
 | | |
 |---|---|
-| ![The station, from behind](hw/docs/assembly/tile01_iso_back.png) | ![Electronics, exploded](hw/docs/assembly/tile01_explode_elec.png) |
+| ![The station](hw/docs/tri/hero.jpg) | ![Simulated muons crossing the station](hw/docs/tri/sim_muons.jpg) |
 
-## Contents
+*Left: the station. Right: muon tracks from the Geant4 simulation, drawn in the same CAD model.*
 
-0. [Quick start](#quick-start) · [How a muon becomes a count](#how-a-muon-becomes-a-count) · 1. [What you get](#1-what-you-get) · 2. [Bill of materials and cost](#2-bill-of-materials-and-cost) · 3. [Install it: step by step](#3-install-it-step-by-step)
-· 4. [Test and calibrate](#4-test-and-calibrate) · 5. [The 12 tile shapes](#5-the-12-tile-shapes) · 6. [The electronics](#6-the-electronics)
-· 7. [Simulated performance](#7-simulated-performance) · 8. [Regenerate the design files](#8-regenerate-the-design-files)
-· 9. [Design notes, open questions, repository map](#9-design-notes-open-questions-repository-map)
+> **Status, 2026-12-22: designed and simulated, not built.** There is no hardware measurement, no JLC quote and no firmware yet.
+> Every number below is a simulation result or an estimate unless it says otherwise. See [open questions](#8-open-questions).
 
----
+| | |
+|---|---|
+| Detector | 3 sPHENIX tiles, 7 mm thick, 75 mm apart, each read by one Hamamatsu S12572-33-015P light sensor (SiPM) |
+| Board | 84 × 54 mm, 4 layers, 129 parts, all on one side |
+| Coincidences | in hardware, by one $0.10 logic chip: three tile pairs and the triple |
+| Muon rate, smallest tile | 158 per minute in either adjacent pair, 62 per minute in all three tiles |
+| Hourly statistical error | 1.0 % |
+| Board cost | about $13.30 ex-works at 100 boards, $33 each for the first five |
+| Stand | 9 printed parts, about 260 g of filament, 12 screws |
 
-## Quick start
-
-```bash
-git clone git@github.com:muonTelescope/muon3.git && cd muon3/hw
-bun run parts && bun run build && bun run drc      # the board: Gerbers, BOM, CPL in hw/out/ (section 8 lists the tools to install first)
-freecadcmd case/case.py                            # the three case segments
-TILE=6 freecadcmd case/assembly.py                 # the frame, plate and tile stack for tile shape 6 (any of 1–12)
-python tools/station_test.py board                 # factory test over USB, once a board is assembled
-```
-
-## How a muon becomes a count
-
-1. **Light.** A cosmic-ray muon crossing a 7 mm polystyrene tile deposits about 1.5 MeV and makes some 13 000 scintillation photons
-   (blue, 420 nm). About 2 500 of them are absorbed by the 1 mm wavelength-shifting fiber in the tile and re-emitted at 476 nm (green);
-   light trapped in the fiber travels both ways round the closed loop to the SiPM. Of the order of 150 photons reach the SiPM and about
-   35 are detected (PDE 25 %): the **photoelectrons (p.e.)**.
-2. **Current.** The S12572 SiPM, biased at 53–83 V, turns each p.e. into a fast current pulse (gain about 2.3 × 10⁵). The bias comes from
-   the MC34063 boost converter on the board and reaches the SiPM over the same micro-coax that carries the signal back.
-3. **Voltage.** A transimpedance amplifier (OPA356, 33 kΩ) gives 5.8 mV per p.e., so a mean muon makes a 209 mV pulse about 370 ns long.
-4. **Decision.** A comparator (LMV7219) fires when the pulse passes a threshold set by a DAC: 29 mV, 5 p.e., rejects dark counts (single
-   p.e.) and keeps essentially every muon that crosses the tile.
-5. **Count.** The ESP32-S3 time-stamps each edge (MCPWM capture, 12.5 ns) and counts singles (PCNT); coincidences of the four tiles are
-   formed in firmware, together with pressure and temperature (BME280), and sent over Wi-Fi or USB. The muon rate follows air pressure,
-   temperature and space weather: that is what the gLOWCOST network logs. `sim/python/coincidence_rates.py` computes the coincidence and
-   accidental rates; `sim/python/sipm_to_tot.py` maps SiPM charge to time over threshold.
+**Contents:** 1. [How it works](#1-how-it-works) · 2. [The board](#2-the-board) · 3. [The stand](#3-the-stand) · 4. [Simulations](#4-simulations) ·
+5. [Cost](#5-cost) · 6. [Build one](#6-build-one) · 7. [Regenerate everything](#7-regenerate-everything) · 8. [Open questions](#8-open-questions) ·
+9. [Earlier designs and repository map](#9-earlier-designs-and-repository-map)
 
 ---
 
-## 1. What you get
+## 1. How it works
 
-- **Identical channels.** Channel 0 is placed and routed once; cells 1–3 are exact copies at a 100 mm pitch (copper identical
-  to 2 µm, checked on every build with `hw/tools/cell_identity.py`). The pitch is the tile pitch, so cell *k* is behind tile *k*.
-- **The SiPM bias never leaves the case.** Each tile's micro-coax plugs into a U.FL jack inside the case.
-- **External antenna.** An ESP32-S3-WROOM-1U-N16R8 sends its Wi-Fi/BLE through a U.FL pigtail to a flat antenna on the lid.
-- **Fits every tile.** All 12 inner-HCal tile shapes, from the 121 mm wide, nearly rectangular tile 01 to the 403 mm
-  parallelogram tile 12, get a frame and a fiber loop generated from their outline.
-- **Self-testing.** The board tests itself over USB in 2 minutes (nothing plugged in), and calibrates each tile's gain from its
-  own dark counts.
+![Light in one tile, simulated in Geant4](hw/docs/tri/sim_photons.jpg)
 
-![The board, 337 × 40 mm: four channel cells along the top edge, the hub with USB-C, BME280 island and ESP32 in the middle, the probe row at the right](hw/docs/render_3d.png)
+*One muon in tile 01. Only a small sample of the photons is drawn: about 1 in 200 of the blue ones and 1 in 12 of the green ones.*
+
+1. **Flash.** A muon crossing a tile leaves about 1.5 MeV and makes roughly 13 000 blue photons.
+2. **Collection.** A looped optical fiber absorbs some of that light and re-emits it as green light, which it guides to the SiPM. On average
+   32 to 38 photons are detected. These are called **photoelectrons (p.e.)**.
+3. **Pulse.** An amplifier turns each photoelectron into 4.9 mV, so a typical muon gives a pulse of about 180 mV.
+4. **Decision.** A comparator fires when the pulse passes the threshold, 10 p.e. by default. That is high enough to ignore the sensor's own noise.
+5. **Coincidence.** Noise and natural radioactivity usually hit one tile. A muon goes straight through several. Logic gates report when two or
+   three tiles fire within about 0.45 µs.
+6. **Count.** The ESP32-S3's hardware counters count the coincidences, and its capture inputs time each tile's hits in 12.5 ns steps.
 
 ```text
- tile ─ micro-coax ─► U.FL in the case (shell = bias via 47 kΩ) ─► OPA356 TIA (33 kΩ ‖ 2.7 pF) ─► LMV7219 ─► HIT_n ─► ESP32-S3
-   ×4 (identical cells)           ▲                               ▲ VREF (DAC B·A)             ▲ VTH_n (DAC A)      PCNT + MCPWM
-             MC34063 boost → 10 k / 1 µF RC ─ HV (53–83 V) ◄─ HV_TRIM (DAC B·B) ◄──────────────────────────── HV_EN
-                         └──────────── HV_MON (÷ 27.7) ────────────────────────────────────────────────────► ADC
- INJ (GPIO) ─ 10 k/1.1 k ─ 1 pF into each input: 0.33 pC = 9 p.e. self-test
- BME280 (slotted thermal island, ≥ 20 mm from any input) · SC7A20H tilt · USB-C 5 V → AMS1117 3V3 + TLV75733 3V3A
+ tile ─ coax ─► U.FL ─► amplifier ─► comparator ─► HIT 0, 1, 2 ─┬─► 74LVC08 ─► pairs 0-1, 1-2, 0-2, triple ─► ESP32-S3 counters
+   ×3        (bias on     GS8051       LMV7219                  └────────────────────────────────────────► ESP32-S3 capture
+              the shell)     ▲            ▲
+                             └── MCP4728 ─┘  baseline and thresholds from one chip, so they drift together
+ USB-C 5 V ─► 3.3 V digital + 3.3 V analog        MC34063 boost ─► 52–83 V SiPM bias, set by the ESP32
 ```
 
 ---
 
-## 2. Bill of materials and cost
+## 2. The board
 
-### Board (JLC assembles it; 155 parts, 45 lines)
+![The board](hw/docs/tri/board.jpg)
 
-Upload `hw/out/muon3-gerbers.zip`, `hw/out/bom.csv` and `hw/out/cpl.csv` to JLCPCB: **4 layers, 1.6 mm, top-side assembly only**,
-337 × 40 mm. Parts come from LCSC; the full list is [`hw/parts/INDEX.md`](hw/parts/INDEX.md).
-
-| Line | Part | Per board | Share |
-|---|---|---|---|
-| BME280 (pressure, temperature) | C92489 | $4.46 | 27 % |
-| ESP32-S3-WROOM-1U-N16R8 (Wi-Fi, BLE, U.FL antenna connector) | C3013946 | $4.10 | 24 % |
-| MCP4728 DAC × 2 | C478093 | $3.06 | 18 % |
-| OPA356 TIA × 4 | C183100 | $1.83 | 11 % |
-| LMV7219 comparator × 4 | C20613263 | $0.99 | 6 % |
-| U.FL jack × 4, SC7A20H, AMS1117, MC34063, TLV75733 | | $0.95 | 6 % |
-| the other 34 lines, mostly 0402/0805 passives | | $1.19 | 7 % |
-
-**Cost at 100 boards (importer: GSU): parts $16.58 + PCB $6.19 + JLC assembly $1.32 = $24.08 ex-works, $35.57 landed in the US**
-($105.57 per board for the two Berlin prototypes). The PCB price is an estimate ($0.045 per cm² of 4-layer board, 135 cm² here): get a
-quote. Cheaper variants (saves about $6.3 per board, landed $35.6 → $26.4): BME280 → SPA06-003 (same package, pressure + temperature,
-$0.51), drop the second MCP4728 (fixed VREF divider, PWM HV trim), ESP32 N4 module, drop the tilt sensor, two extended parts →
-basic parts. Not worth it: a 2-layer board (saves $1.50, loses the ground plane), dropping the analog LDO, cheaper op-amps.
-
-### Mechanics and cables (you print and buy these)
-
-| Part | Qty | How |
+| Block | Part | Why this one |
 |---|---|---|
-| Corner clip (ABS, 12.4 mm thick, 8.0 mm slot, M6 hole) | 16 | printed, flat |
-| Spacer tube (Ø 12 / Ø 6.4) | 18 (6 × 87.6 mm, 12 × 4.8 mm) | printed; the long ones can be aluminium tube |
-| Back plate bar (one piece for tiles 1–11; two halves + a splice plate for tile 12) | 3 | printed, lying on its back |
-| Case base + lid, segments A (71 mm), B (200 mm), C (71 mm) | 3 + 3 | each flat |
-| M6 threaded rod, about 345 mm | 4 | cut from 1 m stock |
-| M6 nut + washer | 8 + 8 | |
-| M3 × 5.7 heat-set insert | 13 (lid) + 10 (plate bars) (+ 12 for the tile-12 splices) | pressed in with a soldering iron |
-| M3 × 12 socket-head screw (ISO 4762) | 13 | lid, through the board's edge holes |
-| M3 × 6 socket-head screw (ISO 4762) | 10 (+ 12 for the tile-12 splices) | case floor to plate bars |
-| U.FL to U.FL micro-coax, Ø 1.13 mm, 70 mm | 4 | tile SiPM board to station board; four equal lengths |
-| 2.4 GHz FPC antenna, 35 × 7 mm, with U.FL pigtail | 1 | sticks in the lid recess |
-| Tile wrap: 100 µm Al foil, 30 µm cling film, 100 µm black vinyl, epoxy (EPO-TEK 301 class) | 4 tiles | plus the tile's 50 µm painted reflector |
-| 4 decommissioned sPHENIX inner-HCal tiles with their fibers, SiPMs and SiPM boards (from GSU) | 4 | of one shape |
+| Tile input ×3 | U.FL jack, about 150 mm of coax | equal short cables; the bias stays inside the closed case |
+| Amplifier ×3 | GS8051, 39 kΩ ‖ 4.7 pF | $0.28 and in stock; accepts the 1.5 V baseline on a 3.3 V supply |
+| Comparator ×3 | LMV7219 | fast, with built-in hysteresis; one threshold per tile |
+| Coincidence | 74LVC08, four AND gates | $0.10, and it keeps counting correctly when the software is busy |
+| Computer | ESP32-S3-WROOM-1-N8R2 | Wi-Fi, USB and hardware counters in one module |
+| Baseline and thresholds | MCP4728 | four matched outputs |
+| Bias | MC34063 boost, trimmed by PWM | one shared voltage, so group tiles by the voltage on their label |
+| Self-test | 1 pF charge injection into each input | tests the whole chain with no tile attached |
+| Tile temperature | connector for three thermistors | SiPM gain follows tile temperature, not the board's |
+| Storage | microSD | keeps data when the network is down |
+| Air pressure | footprint for a barometer, **not fitted** | see [open questions](#8-open-questions) |
 
-Print in ABS at 0.2 mm layers, 4 perimeters, 30 % infill, 100 °C bed, enclosure closed. The longest parts are case segment B
-(206 mm) and the plate bars (up to 212 mm): both fit a 220 mm bed.
-
----
-
-## 3. Install it: step by step
-
-All M3 joints are **socket-head screws into heat-set inserts** (no nuts, no glue). Press the inserts in first: hold each on its hole
-with a soldering iron at 220–240 °C and push it flush. Everything below is generated for your tile shape (1–12): run the commands in
-[section 8](#8-regenerate-the-design-files) with `TILE=<n>` to get the exact STL/STEP files.
-
-### Step 0: order and print
-
-1. Order the board (section 2). Order or print the parts (`hw/out/case/case_{base,lid}_{A,B,C}.stl`, and the clips, spacers and bars
-   from `hw/out/assembly/tileNN/`).
-2. Check the board when it arrives: `python hw/tools/station_test.py board` (section 4).
-
-### Step 1: the tiles
-
-The tile is a slab of extruded polystyrene with **one Kuraray Y11 fiber laid in a closed loop**: both ends leave the flat SiPM edge
-side by side, each runs through an S-bend of 25 mm radius onto a leg, the two legs run down the tile and a semicircle closes the
-loop near the far edge. Over the tile go the **50 µm painted reflector** and the **wrap: 100 µm aluminium foil, 30 µm cling film,
-100 µm black vinyl**, each following the tile's outline and open only where the coupler sits (Aidala et al., IEEE TNS 65 (2018),
-Table II and Fig. 6). Tiles 01, 06 and 12, bare, with the fiber in its groove and the coupler and SiPM board on the SiPM edge:
-
-![Panels 01, 06 and 12](hw/docs/assembly/panels_bare.png)
-
-The same tile with its layers lifted off one by one (reflector, foil, cling film, vinyl):
-
-![Coating and wrap layers](hw/docs/assembly/tile01_panel_layers.png)
-
-1. Lay the fiber in its groove (epoxy) and cut and polish both ends flush with the SiPM edge.
-2. Put on the reflector and the wrap (foil, cling film, vinyl), open at the coupler.
-3. Glue the coupler block (16 × 6 × 8 mm, black ABS) on the SiPM edge over the two fiber ends, with the SiPM board and its U.FL
-   jack behind it. Both ends, 1.2 mm apart, face the one 3 × 3 mm SiPM across a 0.75 mm air gap.
-
-![Step 1](hw/docs/assembly/tile01_step1.png)
-
-### Step 2: the frame
-
-Slide the four rods through the bottom clips, add the nuts, then build up: spacer, tile in its four corner clips, spacer, next tile.
-The four clips of a tile clamp its corners in an 8.0 mm slot; the tile is never drilled. The rods sit 8.5 mm outside each corner, so
-they never touch the scintillator.
-
-![Step 2](hw/docs/assembly/tile01_step2.png)
-
-### Step 3: the back plate
-
-A bar replaces the back-rod spacer between tiles 0/1, 1/2 and 2/3. Each bar's two sleeves slide onto the back rods (bars are at
-z = 50, 150 and 250 mm, clear of the SiPM boards at z = 0, 100, 200, 300, so the coax passes between them). For tile 12 each bar is
-two halves joined by a splice plate on the front face (4 × M3 × 6).
-
-![Step 3](hw/docs/assembly/tile01_step3.png)
-
-### Step 4: the electronics
-
-Press the inserts into the three case bases. Drop the board onto the bosses of the bases (the board's underside has no parts; the
-heads of the floor screws sit in the 4.6 mm gap under it), close the three lids (13 × M3 × 12) and screw each segment's base to the
-bars (10 × M3 × 6). The segments join at the bars (board x = 68.5 and 268.5 mm). The USB-C opening is on the far long wall, the
-BME280 vent beside it.
-
-![Step 4](hw/docs/assembly/tile01_step4.png)
-
-### Step 5: cables and antenna
-
-Plug a 70 mm micro-coax onto each tile's SiPM board, route it out to the case wall, and click its other plug onto the board's jack
-through the notch in the lid skirt, then lay it in the zip-tie bridge on the wall. All four cables are identical. Stick the FPC antenna
-in the lid recess and click its pigtail onto the ESP32 module's U.FL through the lid hole.
-
-![Step 5](hw/docs/assembly/tile01_step5.png)
-
-### Sections (tile 01)
-
-Through the SiPM edge (scintillator with its coating and wrap, fiber in its groove, coupler, SiPM, board, plug) and through the case
-at the hub (lid, board on its 4.6 mm standoffs, base, plate bar):
-
-| | |
+| Top view | Routed copper |
 |---|---|
-| ![SiPM section](hw/docs/assembly/tile01_sec_x_sipm.png) | ![Case section](hw/docs/assembly/tile01_sec_x_case.png) |
+| ![Top view](hw/docs/tri/board_top.jpg) | ![Routed copper](hw/docs/tri/routed.png) |
 
-![Case, plate bar and cable, cut at the hub](hw/docs/assembly/tile01_sec_zcase.png)
-
-![Fiber in the top tile, cut at its mid-plane](hw/docs/assembly/tile01_sec_ztile.png)
-
-The widest shape (tile 12), from the back:
-
-![Tile 12 from the back](hw/docs/assembly/tile12_iso_back.png)
-
-### Case and plate details
-
-- **Three printed segments** (71, 200, 71 mm, each with a base and a lid, split at the board mid-plane) because the board is 337 mm long;
-  the joints sit on the plate bars. The lid screws sit 7 mm either side of a joint so that no boss is cut.
-- **Coax entry.** A 1.8 × 2.4 mm notch in the lid skirt above each U.FL takes the micro-coax; a small zip-tie bridge on the wall takes the
-  strain off the plug. The bias on the U.FL shells stays inside the closed case.
-- **BME280 chamber.** Ribs above and below the island (stopping 0.15 mm short of the board), vented to room air through eight 1.6 mm
-  slots in the far wall. **Hot side:** eight 1.6 × 14 mm chimney slots in the floor and lid over the ESP32 and AMS1117.
-- **External antenna.** A Ø 3.2 mm hole in the lid over the module's U.FL jack passes the pigtail to a 35 × 7 × 0.7 mm recess on the
-  lid's outer face, along the far edge.
-- **Mounting.** Ten Ø 3.4 mm holes in the base floors take M3 × 6 screws into the bars' inserts (two per segment per bar).
-
-### Step 6: install
-
-Put the stack where it will stay (tiles horizontal). Plug a USB-C power source into the hub's USB-C port (a bank that can deliver
-the station's 40–120 mA continuously: many switch off below 50–100 mA). Give it Wi-Fi credentials over the USB serial port.
-*(The firmware is not written yet: its USB line protocol is specified in `hw/tools/station_test.py`.)*
+- **Four layers are enough.** Layer 2 is an unbroken ground plane. Six layers were considered, but no check called for them.
+- **KiCad 10 design check:** 0 errors and 0 unconnected nets. Of the 132 warnings, 129 are about a missing footprint library and 3 about
+  silkscreen at the board edge.
+- **No vias in solder pads,** so it needs no filled vias.
+- **The bias reaches 83 V.** Keep the case closed when it is powered.
 
 ---
 
-## 4. Test and calibrate
+## 3. The stand
 
-Every board is tested and calibrated by the ESP32 itself, driven from a laptop over USB:
-
-```bash
-python hw/tools/station_test.py board          # factory test: nothing plugged in, about 2 min
-python hw/tools/station_test.py tile --ch 0    # per tile, at installation: about 10 min per channel
-```
-
-No scope or fixture is needed. The probe row (22 pads, 2.54 mm pitch, far long edge at the right-hand end of the board) and the
-TIA/GND scope pair in each channel cell are for diagnosing a board that fails. The station has one status LED (next to the BOOT
-button, through a light pipe in the lid): the firmware is specified to blink fast during the 10 s self-test, slowly while counting and
-to stay on in a fault.
-
-**How it works.** Each channel has a 1 pF injection capacitor driven from the INJ GPIO through a 10 k / 1.1 k divider: each edge puts
-0.33 pC on the TIA input, which is 9 photoelectrons (p.e.). The firmware sweeps the threshold DAC and counts HIT pulses: the threshold
-at which half the injected pulses still fire measures the whole chain at once. The bias checks itself through HV_MON (HV ÷ 27.7). The
-tile calibrates its own gain: in the dark a SiPM fires single p.e., the count rate against threshold falls in a staircase, and the step
-spacing is 1 p.e. (set the bias so it is 5.8 mV, then put the threshold at 5 p.e. = 29 mV). The same staircase, repeated every few
-minutes, is the running gain servo.
-
-### Factory test (`board`)
-
-| Step | What the firmware does | Pass | Source |
-|---|---|---|---|
-| 1 | Scan both I2C buses | BME280 0x76, SC7A20H 0x19, MCP4728 0x60 on I2C0 and I2C1 | design |
-| 2 | Read BME280 pressure | 850–1090 hPa | — |
-| 3 | HV_EN low, read HV_MON | 2.5–5.5 V (USB 5 V minus the boost diode; not 0 V) | [SIM] ≈ 4 V |
-| 4 | HV_EN high, TRIM = 0 / 1.0 / 2.048 V | 80–86.5 V / 65.5–71.5 V / 50–56 V | [SIM] 83.0 / 68.3 / 52.9 V |
-| 5 | Store HV(TRIM) line; leave the bias at TRIM 2.048 V and HV_EN low | — | — |
-| 6 | Per channel: VTH staircase with no injection | noise edge ≤ 8 mV below VREF | [SIM] < 3 mV |
-| 7 | Per channel: VTH staircase with INJ pulses, 50 % point | 85–135 mV below VREF | [SIM] 109 mV |
-| 8 | Join the test access point, read RSSI (the external antenna must be on the lid) | ≥ −65 dBm at 2 m | first prototype |
-
-![Simulated scope screens](hw/docs/scope_guide.png)
-
-*Simulated scope screens (what you should see on the probe points): ① injection with nothing plugged in: a 109 mV dip follows each INJ
-edge and HIT0 fires on the negative one. ② With a tile and coax attached the charge shares the SiPM's 320 pF and the dip halves (55 mV).
-③ A single dark pulse (5.8 mV, shown ×10) and a mean muon (36 p.e., 209 mV, time over threshold ≈ 370 ns). ④ The bias power-up on
-HV_MON: ≈ 4 V until HV_EN goes high at 10 ms, then 60–90 ms to settle.*
-
-### Per-tile calibration (`tile`)
-
-1. Attach the tile and close the light-tight wrap. Set the bias to the tile's operating voltage V_op (from the Hamamatsu/GSU sheet);
-   the firmware closes the loop on HV_MON using the stored HV(TRIM) line.
-2. **Staircase.** Sweep VTH 1–40 mV below VREF, 200 ms per step. The peaks in −d(log rate)/dVTH sit between p.e. steps; their
-   spacing is the 1 p.e. amplitude.
-3. If the step is not 5.8 mV, move V_op by ΔV = (5.8 / step − 1) · (V_op − V_bd) and repeat.
-4. Threshold = 5 p.e.; store `pe_n`, `vth_n` and V_op in NVS.
-5. With the tiles stacked, run the coincidence plateau: V_op ± 1 V in 0.25 V steps, 5 min each. The rate should be flat within its
-   statistical error. Expect a few counts per minute for a 12 × 19 cm tile (cosmic muons: about 1 per cm² per minute × the geometric
-   acceptance). Measure each tile's efficiency with the coincidence method (three tiles fire, does the fourth?).
-
-### Diagnosing a failed board
-
-| Probe (row, left → right) | Expect |
+| Exploded | Lid off |
 |---|---|
-| GND · 5V · 3V3 · 3V3A | 0 · 4.8–5.2 · 3.25–3.35 · 3.25–3.35 V |
-| VREF · VTH0–3 | as set (default 2.50 V; VTH = VREF − 29 mV) |
-| HIT0–3 | 0 V idle, 3.3 V pulses |
-| INJ | 0/3.3 V square during self-test |
-| HV_EN · HV_TRIM · HV_MON | 0/3.3 V · 0–2.048 V · HV ÷ 27.7 |
-| DAC_C · DAC_D | spare DAC outputs |
-| SDA0 · SCL0 | I2C0, 3.3 V idle |
+| ![Exploded view](hw/docs/tri/exploded.jpg) | ![Lid off, cables plugged in](hw/docs/tri/open.jpg) |
 
-- Scope the TIA with a ground spring on the TIA/GND pair in each cell. **Never clip a scope ground to a U.FL shell: it carries the bias.**
-  The four cells are identical, so a good channel next door is your reference.
-- A TIA pinned at VREF with no injection dip: dead op-amp or open input. Pinned at a rail: shorted Cf/Rf or an input tied to the shell.
-- HV stuck at ≈ 4 V with HV_EN high: the BSS123 gate (HV_GATE), the 150 µH inductor or the MC34063 current sense (2.2 Ω).
-- No Wi-Fi with a good board: the antenna pigtail is not clicked onto the module's U.FL, or the FPC antenna is not on the lid.
+The tiles slide into slots in two side frames. The rear panel also forms the back of the electronics case, so the three cables run straight
+from the sensors to the board. There are no threaded rods and no glue.
 
----
-
-## 5. The 12 tile shapes
-
-The shapes differ a lot: tile 01 is almost a rectangle (121 × 191 mm); tile 12 is a 403 × 191 mm parallelogram leaning 45°. All are
-drawn at the same scale (rods, corner clips, the fiber loop, the coupler on the SiPM edge at the top):
-
-![All 12 tile shapes, same scale](hw/docs/assembly/shapes_top.png)
-
-<!-- SHAPES -->
-| Tile | Bounding box (mm) | Left-edge slant | Stack footprint x × y × z (mm) | Fiber loop: lean, legs apart, length | Distance tile → fiber: mean / 95 % / max | Plate bars | Coax (mm) | ABS volume |
-|---|---|---|---|---|---|---|---|---|
-| 01 | 121 × 191 | 0° | 143 × 244 × 344 | 0.0°, 70 mm, 439 mm | 15 / 30 / 44 mm | 3 × 1 piece | 57 | 413 cm³ |
-| 02 | 140 × 191 | 4° | 162 × 244 × 344 | 7.5°, 70 mm, 441 mm | 15 / 32 / 45 mm | 3 × 1 piece | 57 | 418 cm³ |
-| 03 | 151 × 191 | 9° | 173 × 244 × 344 | 17.5°, 70 mm, 446 mm | 14 / 32 / 47 mm | 3 × 1 piece | 57 | 413 cm³ |
-| 04 | 172 × 191 | 13° | 194 × 244 × 344 | 17.5°, 70 mm, 457 mm | 14 / 31 / 46 mm | 3 × 1 piece | 57 | 420 cm³ |
-| 05 | 192 × 191 | 18° | 214 × 244 × 344 | 25.0°, 70 mm, 467 mm | 15 / 32 / 48 mm | 3 × 1 piece | 57 | 425 cm³ |
-| 06 | 214 × 191 | 22° | 236 × 244 × 344 | 30.0°, 70 mm, 479 mm | 15 / 32 / 54 mm | 3 × 1 piece | 57 | 431 cm³ |
-| 07 | 237 × 191 | 26° | 259 × 244 × 344 | 37.5°, 70 mm, 501 mm | 15 / 33 / 54 mm | 3 × 1 piece | 57 | 438 cm³ |
-| 08 | 262 × 191 | 30° | 284 × 244 × 344 | 42.5°, 70 mm, 519 mm | 16 / 34 / 63 mm | 3 × 1 piece | 57 | 447 cm³ |
-| 09 | 289 × 191 | 34° | 311 × 244 × 344 | 47.5°, 70 mm, 542 mm | 16 / 34 / 65 mm | 3 × 1 piece | 57 | 457 cm³ |
-| 10 | 319 × 191 | 38° | 341 × 244 × 344 | 52.5°, 55 mm, 580 mm | 16 / 37 / 66 mm | 3 × 1 piece | 57 | 469 cm³ |
-| 11 | 334 × 191 | 42° | 356 × 244 × 344 | 52.5°, 55 mm, 571 mm | 16 / 37 / 73 mm | 3 × 1 piece | 57 | 463 cm³ |
-| 12 | 403 × 191 | 45° | 425 × 244 × 344 | 60.0°, 70 mm, 643 mm | 19 / 45 / 91 mm | 3 × 2 halves + splice | 57 | 535 cm³ |
-<!-- /SHAPES -->
-
-- **One fiber, one closed loop per tile.** The sPHENIX goal is a deposit within about 25 mm of a fiber. A single loop meets that only
-  near its legs: the table gives the mean, 95 % and maximum distance from a point of the tile to the fiber (about 15 mm on average,
-  30–45 mm at the 95 % mark, up to 90 mm in the corners of the long tile 12). `cad/sphenix_hcal/scripts/fiber_loop.py` chooses the lean,
-  position and leg spacing (55–70 mm) that bring the fiber closest to each shape's area; the same loop feeds the Geant4 model and the CAD.
-  The real tiles may use longer patterns on the wide shapes: **check against GSU's own drawings before cutting grooves.**
-- **The coax is the same for all shapes** (the SiPM board is at the same x on every tile, the board's jacks at the same z as the SiPM boards).
-- The source tile CAD (upstream sPHENIX GDML) has **no fiber, coupler, coating or wrap**; all four are added here from the published
-  construction. It does have a 71 × 8.7 mm connector pocket in the SiPM edge, which the model fills (flat edge).
-
----
-
-## 6. The electronics
-
-![Routed copper](hw/docs/routed.png)
-
-*The routed copper: tapered pad exits and parts at 15° steps where that shortens the nets.*
-
-| | |
+| Part | Quantity |
 |---|---|
-| Outline | 337 × 40 mm, 3 mm corner radius, 13 × M3 holes along the long edges (at both ends of each case segment and between) |
-| Coordinates | Board x runs along the stack (x = tile z + 18.5 mm), board y across it; y = 0 is the edge the coax leaves by, y = 40 the USB-C / vent edge |
-| Channel cells | 4 × (20 × 22 mm) along the coax edge, **100 mm pitch**. Each cell: a U.FL at x = 18.5 + 100k, y = 3, the 47 k / 100 nF bias feed, the TIA, the comparator and a TIA/GND scope pair. Placement, local copper, GND fan-out and silk are identical |
-| Hub | x 130–207 mm, between cells 1 and 2: USB-C (x 136, far edge), bias and DAC feeds, charge injection, MC34063, AMS1117, the ESP32 (x 196, its U.FL faces +x), the BME280 island (x 156–167, far edge) |
-| Stack-up | JLC 4-layer 1.6 mm: L1 signal + parts, **L2 solid GND**, L3 signal/power, L4 signal |
-| Rules | 0.127/0.127 mm signal track/clearance; 0.5 mm for 5 V, 0.4 mm for 3V3, 0.3 mm for 3V3A and HV_SW; HV nets ≥ 0.26 mm to anything; 0.3/0.5 mm vias |
-| BME280 island | 8.4 mm deep on the far long edge, ≥ 20 mm from any TIA input, cut free by two C-shaped slots; no plane and no plane vias on island and arm |
-| Probe row | 22 pads at 2.54 mm at the right-hand end: GND 5V 3V3 3V3A VREF VTH0–3 HIT0–3 INJ HV_EN HV_TRIM HV_MON DAC_C DAC_D SDA0 SCL0 GND |
-| Long nets | HV, 3V3A, VREF, INJ, VTH_n and HIT_n run 50–250 mm between the hub and the cells over the L2 ground plane; the TIA inputs stay inside their cells |
+| Printed: side frame, front bar, sensor cap, rear panel, lid | 2, 2, 3, 1, 1 (about 260 g of ABS) |
+| M3 heat-set inserts | 12 |
+| M3 × 10 screws, frame | 8 |
+| M3 × 16 screws, lid | 4 |
+| U.FL coax, about 150 mm | 3 |
 
-| Block | Parts | Notes |
-|---|---|---|
-| Input × 4 | Hirose U.FL-R-SMT-1(80) inside the case; shell = SiPM cathode = HVJ_n fed from HV via 47 kΩ with 100 nF to GND; centre = anode = SIG_n | The shell is the bias *and* the signal's AC shield. U.FL is rated 60 V AC rms / 200 V AC withstand; the bias tops out at 83 V DC |
-| TIA × 4 | OPA356, Rf 33 k ‖ Cf 2.7 p, IN+ = VREF via 100 Ω / 100 nF | 5.8 mV per p.e.; 209 mV for the 36 p.e. mean muon |
-| Discriminator × 4 | LMV7219, IN+ = VTH_n via 1 k / 100 nF, 33 Ω into the ESP32 | Threshold at 5 p.e. set by calibration |
-| Self-test | INJ GPIO → 10 k / 1.1 k → 1 pF into every SIG_n | Each edge injects 0.33 pC = 9 p.e. |
-| DACs | MCP4728 A (I2C0) = VTH0–3; MCP4728 B (I2C1) = VREF, HV_TRIM, DAC_C/D (spares) | Internal 2.048 V reference |
-| Bias | MC34063 (2.2 Ω sense → 136 mA peak), BSS123, 150 µH, LL4148, 1 µF + 100 nF, 10 k / 1 µF RC post-filter; feedback 1.02 M / 20 k; TRIM → 1 k / 100 nF → 68 k into FB; HV_EN: a 2N7002 releases a clamp that otherwise holds FB high | **83.0 V at TRIM 0 V, 52.9 V at 2.048 V**; ≈ 4 V while HV_EN is low; HV_MON = HV ÷ 27.7 |
-| MCU | ESP32-S3-WROOM-1U-N16R8: U.FL antenna connector, 16 MB flash, 8 MB octal PSRAM (IO35–37 reserved). USB on IO19/20 | PCNT singles, MCPWM capture (time stamp + time over threshold), coincidences in firmware |
-| Power | USB-C 5 V (5.1 k Rd), USBLC6 ESD → AMS1117-3.3 (digital) + TLV75733 (analog) | No battery |
-| Sensors | BME280 (0x76) on the island; SC7A20H tilt (0x19) | |
+The model is built in SolidCraft from [hw/case/tri/model.py](hw/case/tri/model.py), and its interference check finds no colliding parts. It is
+parametric: `TILE=1..12` picks the tile shape and `PITCH=75` the spacing. **Only tile 01 has been checked.** The steepest shapes (about 7 and
+up) probably need a printer bed larger than 220 mm.
 
 ---
 
-## 7. Simulated performance
+## 4. Simulations
 
-All numbers come from simulations (`hw/sim/`, `sim/geant4/`); nothing has been measured on hardware yet.
+### Muons through the stack (Geant4)
 
-| | Value | From |
+![Muon rates, spacing and false counts](hw/docs/tri/sim_rates.png)
+
+Muons per minute with 75 mm spacing, the default 10 p.e. threshold and no roof:
+
+| Tile | Light per muon | One tile | One adjacent pair | Triple | Either adjacent pair | Hourly error |
+|---|---|---|---|---|---|---|
+| 01, smallest | 38 p.e. | 193 | 109 | 62 | 158 | 1.03 % |
+| 06 | 36 p.e. | 218 | 126 | 72 | 179 | 0.97 % |
+| 09 | 33 p.e. | 253 | 149 | 88 | 211 | 0.89 % |
+| 12, largest | 32 p.e. | 336 | 203 | 125 | 284 | 0.77 % |
+
+- **The absolute rates are uncertain by about 15 %,** because of the muon flux model. Comparisons between tiles or spacings are more reliable.
+- **A concrete roof costs little:** 20 cm removes 0 to 3 %, depending on the tile.
+- **At 10 p.e. the triple keeps 99 % of muons on tile 01** and 96 % on tile 12.
+- **Closer tiles count more** but accept a wider range of directions. 75 mm is a compromise.
+- Light per muon comes from 111 to 175 full optical simulations per tile shape. The rates use a separate, faster simulation of the whole stack.
+
+**Noise sets the threshold.** The right-hand plot shows how often sensor noise alone would fake a pair. A healthy sensor (1 to 2 MHz of dark
+counts) is quiet from about 7 p.e. A noisy one, for example after years in the beam (20 MHz), still fakes about 26 pairs per minute at 10 p.e.
+and needs about 12.
+
+### Pulses, logic and bias (ngspice)
+
+![Amplifier pulses, coincidence logic and bias range](hw/docs/tri/sim_signals.png)
+
+| Check | Result |
+|---|---|
+| Pulse height | 4.9 mV per p.e., linear up to 300 p.e. |
+| Double counting | none from 1 to 300 p.e. |
+| Electronic noise | 0.09 p.e. |
+| Threshold error without calibration | 0.74 p.e. (one sigma), so **calibrate every channel** |
+| Coincidence window | about ±0.45 µs for typical pulses |
+| Bias range | 52.2 to 83.1 V |
+| Supply drop to the ESP32 | 66 mV at a 0.6 A peak, from the routed copper |
+
+### Heat and airflow
+
+| Board temperature, worst case | Air through the case, worst case |
+|---|---|
+| ![Heat map of the board](hw/docs/tri/sim_heat.jpg) | ![Air flow through the case](hw/docs/tri/sim_air.jpg) |
+
+Two cases were simulated: typical use (0.72 W) and a pessimistic worst case with Wi-Fi sending nonstop (1.92 W).
+
+| Board, with 30 °C air inside the case | Typical | Worst case |
 |---|---|---|
-| **Light: photoelectrons per muon that crosses a tile**, tile 01 | **36.6** (σ 13, min 15); every one of 272 crossing muons passes a 5 p.e. threshold. Tiles 03 / 06 / 09 / 12: 38.7 / 38.9 / 34.3 / 35.8 | Geant4, 150–300 muons per shape |
-| Pulses: 1 p.e. / mean muon | **5.8 mV / 209 mV**, time over threshold ≈ 370 ns; threshold 5 p.e. = 29 mV | ngspice |
-| Bias range | **52.9–83.0 V**; ≈ 4 V while HV_EN is low; settles in 60–90 ms | ngspice |
-| Switching ripple at the TIA output | **0.04 mV pk-pk (0.007 p.e.)** (capacitor ESL, resistor shunt C, 1.5 nH shared ground) | ngspice, 5 ns steps |
-| Injection self-test | 109 mV with no tile, 55 mV with a tile | ngspice |
-| BME280 above room air | **+4.8 K** (low-power firmware), +8.8 K (Wi-Fi always on); mid-board would read +9.7 K | 2D thermal model |
-| Wi-Fi at the TIA inputs (+20 dBm accepted, external antenna, cables included) | **0.9 / 1.6 / 9.3 / 1.1 mV peak** (cell 2 is 15 mm from the antenna feed), rectifying to ≪ 0.01 p.e. | openEMS |
-| Cost at 100 boards | **$24.08 ex-works, $35.57 landed** ($16.58 parts, $6.19 PCB) | `bun run cost` |
+| Hottest spot on the board | 44 °C | 68 °C |
+| ESP32 module | 47 °C | 78 °C |
+| 3.3 V regulator chip | 49 °C | 75 °C |
 
-![Bias supply](hw/docs/sim_hv.png)
+- **Cooling is the main uncertainty.** With 30 % weaker cooling the hottest spot reaches 48 °C and 79 °C instead.
+- **The vents help.** In the worst case the air inside averages 20 K above the room with vents and 28 K without them.
+- **Add the two effects together.** In a 25 °C room the worst case gives about 45 °C air inside the case and about 83 °C at the hottest spot on the
+  board. Typical use stays far cooler.
+- **The tiles need their own thermometers.** The board is much warmer than the tiles, so its temperature can't be used to correct SiPM gain.
+- **A second solver agrees broadly.** KiTherm, a 3-D model run for the worst case, gives 76 °C at the ESP32 and 85 °C at the regulator. It leaves
+  out radiation, vias and signal tracks, so it should read high. The regulator runs hottest, so it is the first part to watch on a real board.
+- **Limits of the airflow model.** It leaves out radiation and heat spreading in the board, so its local hot spots are too hot. Only its averages
+  are used here.
 
-### Light yield (Geant4)
+### Wi-Fi pickup (openEMS)
 
-The tile is modelled with one closed fiber loop, the 50 µm reflector (border surface, R = 0.95, Lambertian), the three wrap layers
-(absorbing skin), the coupler and a Hamamatsu S12572-33-015P (flat PDE 0.25) across a 0.75 mm air gap. Material data: extruded
-polystyrene + 1.5 % PTP + 0.01 % POPOP (n = 1.59, attenuation 2.2 m, 8000 photons/MeV, an estimate); Kuraray Y11(200) single-clad 1 mm
-(PS core n = 1.59, PMMA cladding n = 1.49, EPO-TEK 301 groove n = 1.52, absorption 430 nm, emission 476 nm, attenuation 3.5 m).
+![Radio field over the board](hw/docs/tri/sim_radio.jpg)
 
-| Tile | Generated / crossing | Fiber loop (length, mean distance tile → fiber) | p.e. per crossing muon: mean (σ), min | ≥ 5 p.e. |
-|---|---|---|---|---|
-| 01 | 300 / 272 | 439 mm, 14.5 mm | **36.6** (13.3), 15 | 100 % |
-| 03 | 150 / 125 | 446 mm, 14.4 mm | **38.7** (14.9), 19 | 100 % |
-| 06 | 150 / 107 | 479 mm, 14.9 mm | **38.9** (17.2), 15 | 100 % |
-| 09 | 150 / 95 | 542 mm, 16.1 mm | **34.3** (10.8), 15 | 100 % |
-| 12 | 150 / 97 | 643 mm, 18.8 mm | **35.8** (17.7), 6 | 100 % |
+*Strength of the 2.44 GHz field 2 mm above the board, as height and colour. The peak at the right is the ESP32's antenna. The three ridges
+at the back are the tile cables.*
 
-![Geant4 results](figures/hcal_inner_tile_summary.png)
+At full Wi-Fi power (100 mW) the three amplifier inputs pick up 1.5, 2.2 and 3.3 mV. That is less than one photoelectron, and far above the
+frequencies the amplifier passes. The antenna in the model is simplified and the mesh has not been refined, so treat this as a rough check.
 
-- The closed loop lets light that travels the far way round reach the SiPM: 36.6 p.e. against 21.5 for the earlier open loop (1.7 ×).
-- "Crossing" means the muon deposited > 0.3 MeV; the gun is 50 mm above the tile and up to 50° off the vertical, so about 9 % of
-  the muons miss the tile (more on the slanted shapes). That is a geometric acceptance loss, not a light-yield one.
-- Per generated muon on tile 01: 13 100 scintillation photons → 2 540 absorbed by the fiber → 2 320 re-emitted → 156 reach the SiPM →
-  33 detected.
-- A first version of the loop (small, same size on every shape) gave only 24.7 p.e. on the 403 mm tile 12; the loop generator now fits
-  the loop to the shape.
-- **Not modelled:** the tile-to-tile variation of the groove, the polishing of the fiber ends, wrinkles of the wrap, SiPM cross-talk,
-  after-pulsing and saturation (40 000 pixels, small at 36 p.e.). The yield depends on the fiber attenuation and on the light entering
-  the fiber (the "WLS efficiency", 0.90): treat 36 p.e. as a simulation, not a prediction.
-- Two earlier statements are withdrawn: "58 p.e. per muon" never came from the optical transport (an event-action fallback
-  substituted a formula when no photon arrived; it is opt-in now, `HCAL_EFFECTIVE_YIELD=1`), and "90 % efficiency at 5 p.e." was the
-  share of generated muons that hit the tile.
+### What the simulations changed
 
-![Geant4 debugging: guided photons that reach the SiPM (left), the loss funnel (middle), where every photon ends (right)](figures/hcal_geant4_debug.png)
-
-How the transport was debugged (with the model as first written, 0.0–0.1 p.e. per muon; `HCAL_DEBUG=1` logs where every photon ends):
-mirrored fiber pieces (`G4PVPlacement` takes the inverse rotation); Y11 absorption and emission overlapping on a coarse spectrum grid;
-no refractive index on the SiPM (Geant4 kills the photon at the boundary); the reflector also sitting between tile and fiber; sharp
-fiber corners and 3 mm chords (now 1° mitre-cut `G4CutTubs` chords: `G4Torus` joints made photons hop); the connector pocket (filled);
-an impossible coupler (fiber ends 43 mm apart, from my old heuristic); and coating and wrap built as boxes round the bounding box (now
-shells that follow the outline).
-
-### Electronics
-
-**Thermal.** The BME280 hangs on a slotted island on the far edge (no plane copper, four necked traces) in its own vented chamber and
-reads +4.8 K above room air with low-power firmware (+8.8 K with Wi-Fi on). In the long layout the island is only 20 mm from the ESP32,
-so it helps less than before. The design treats it as case temperature and takes SiPM gain from the dark-count staircase; for true tile
-temperature, add a BME280 or TMP117 on a cable taped to the tiles.
-
-![Thermal model](hw/docs/thermal.png)
-
-**EMI.** The openEMS model (2.7 M cells) has the board, the case, the ESP32 can, the external inverted-L antenna on the lid, each
-tile's coax shield leaving through the case wall, and the four input paths. With +20 dBm accepted the four TIA inputs pick up 0.9, 1.6,
-9.3 and 1.1 mV peak at 2.44 GHz; a few mV at a CMOS op-amp input rectifies to microvolts. (In the earlier study metal cans or an ABS
-cavity over the amplifiers did not help; not re-run for this layout.)
-
-![EMI](hw/docs/sim_emi.png)
+| Finding | Change |
+|---|---|
+| The first amplifier values counted pulses above about 130 p.e. twice | 33 kΩ ‖ 2.7 pF became 39 kΩ ‖ 4.7 pF |
+| The ESP32's supply ran through a thin inner trace and dropped 97 mV | wider power traces, now 66 mV |
+| A 5 p.e. threshold is unsafe for noisy tiles | default raised to 10 p.e. |
+| Earlier designs held the amplifiers at 2.5 V, outside their input range | baseline moved to 1.5 V |
 
 ---
 
-## 8. Regenerate the design files
+## 5. Cost
 
-### Software you need
+Estimated from listed part prices and assumed JLC fees. **This is not a quote.**
 
-| Tool | Used for | Install (macOS) |
-|---|---|---|
-| [Bun](https://bun.sh) | board-as-code (TypeScript → Gerbers) | `brew install oven-sh/bun/bun` |
-| KiCad 10 (`kicad-cli`, tested with 10.0.6) | DRC oracle, PCB STEP and 3D render | `brew install --cask kicad` |
-| FreeCAD 1.x (`freecadcmd`) | case, frame and assembly | `brew install --cask freecad` |
-| Blender 4.x | assembly renders | `brew install --cask blender` |
-| Python 3 with numpy, matplotlib | fiber-loop generator, plots | `pip install numpy matplotlib` |
-| ImageMagick (`magick`) | montages | `brew install imagemagick` |
-| ngspice | bias, front end, scope screens | `brew install ngspice` |
-| openEMS + Python bindings (optional) | EMI study | build from source against Homebrew (VTK 9.7); see the `CSXCAD_INSTALL_PATH=/opt/homebrew pip install --no-build-isolation CSXCAD/python openEMS/python` recipe |
-| Geant4 11.4 (optional) | light yield | `micromamba create -p g4 -c conda-forge geant4 cmake make cxx-compiler` (about 3.5 GB) |
+| Batch | Parts | Boards | Assembly | Ex-works | Landed |
+|---|---|---|---|---|---|
+| 5 | $68 | $22 | $76 | $167 ($33.30 each) | $45.58 each in Berlin |
+| 100 | $975 | $216 | $139 | $1330 ($13.30 each) | $19.94 each in the US with 45 % duty, $13.75 duty-free |
 
-Heavy jobs (board build, FreeCAD, ngspice, openEMS, Geant4, Blender) go through `tools/memguard.sh -l <MB> -- cmd`, one at a time: the
-8 GB development Mac crashed apps when they ran in parallel.
+At 100 boards the parts cost $9.75 per board. The largest items are the ESP32-S3 ($3.22), MCP4728 ($1.66), six 10 µF capacitors ($1.22), three
+amplifiers ($0.83) and three comparators ($0.75). Tiles, coax, thermistors, the USB supply and the printed stand are extra.
 
-### Board
+---
+
+## 6. Build one
+
+**Before ordering,** settle the [open questions](#8-open-questions), especially the tile connector, and get a JLC quote.
+
+1. **Order the board.** Generate the files (section 7), then upload `muon3-tri-gerbers.zip`, `bom.csv` and `cpl.csv` from `hw/out/tri/` to JLCPCB:
+   4 layers, 1.6 mm, assembly on the top side. Check part rotations in the preview.
+2. **Print the stand** from `hw/out/tri/case/` and press the 12 inserts in with a soldering iron.
+3. **Check the board on its own,** on USB power with no tile attached: 3.3 V on both supplies, a 1.5 V baseline and 52 to 83 V of bias.
+4. **Slide in the wrapped tiles,** then fit the front bars and the rear panel.
+5. **Mount the board,** plug in the three coax cables through the slot, connect the thermistors and close the lid.
+6. **Calibrate each tile.** In the dark, sweep its threshold: the count rate falls in steps one photoelectron apart. Set the threshold to 10 p.e.
+7. **Find the plateau.** Vary the bias around the labelled voltage and pick a point where the coincidence rate barely changes.
+
+Steps 3, 6 and 7 need firmware, which does not exist yet.
+
+---
+
+## 7. Regenerate everything
+
+The board is TypeScript code and the stand is a Python script, so both rebuild from the command line.
 
 ```bash
 cd hw
-bun run parts          # fetch footprints, pins, datasheets, STEP/OBJ for every LCSC part (once)
-bun run build          # netlist → place → route → smooth → planes → silk → Gerbers/drill/BOM/CPL (~25 s) → hw/out/
-bun run drc            # kicad-cli DRC: expect 0 errors (the "footprint library" warnings are harmless), 0 unconnected
-python tools/cell_identity.py     # the four channel cells' copper must be identical
-bun run cost           # BOM + JLC fees + freight/duty (Berlin prototypes, GSU/US batch)
+bun run tri && bun run tri:drc     # board: Gerbers, BOM, placement, KiCad file → out/tri/
+bun run tri:sim                    # supply drop, crosstalk, pulses, bias, dark noise, board heat, plots → out/tri/sim/
+bun run tri:case                   # SolidCraft stand → out/tri/case/ (STEP, STL)
+bun run tri:cost                   # cost estimate
 ```
 
-### Case, frame and renders
+This needs [Bun](https://bun.sh), KiCad 10, SolidCraft, ngspice, and Python 3 with numpy, scipy and matplotlib. The heavier simulations need Linux.
+Each script explains its options at the top.
 
-```bash
-cd hw
-kicad-cli pcb export step --subst-models --no-dnp --force -o out/assembly/pcb.step out/kicad/muon3.kicad_pcb
-freecadcmd case/case.py                              # the three case segments → out/case/
-TILE=6 freecadcmd case/assembly.py                   # one shape (1–12) → out/assembly/tile06/ (SECTIONS=1 cuts section solids; TILE_STEP=1 writes cad/sphenix_hcal/step/*.step; STEP=1 the whole station)
-sh case/build_assemblies.sh                          # all 12 shapes + Blender renders
-python case/assembly_doc.py                          # copy renders to hw/docs/assembly/ and refill the table in this README
-```
-
-`out/assembly/tileNN/station.FCStd` is the hierarchical FreeCAD document:
-
-```text
-Station
-├── Tiles ─ Tile_0 … Tile_3        (placed at z = 0, 100, 200, 300 mm)
-│            └── Body (grooved PS) · Fiber (Y11, 1 mm, one closed loop) · Coating · WrapAl · WrapCling · WrapVinyl
-│                · Coupler · SiPM · SiPM_PCB · UFL
-├── Frame ─ Clip_k_FL/FR/BR/BL     (4 corner clips per tile)    Rod_×4 + Nut_×8    Spacer_×18
-│            └── PlateBar_0/1/2 (one per gap: z = 50, 150, 250)  + inserts (+ splice plates for the widest shape)
-├── Electronics ─ Case_Base_A/B/C · Case_Lid_A/B/C · PCB · LidScrew_×13 · LidInsert_×13 · MountScrew_×10
-│                 · BoardPlug_×4 · Antenna_FPC · Antenna_Pigtail · Antenna_Plug
-└── Cables ─ Cable_0 … Cable_3 (+ U.FL plugs)
-```
-
-### Tile data and fiber loops
-
-```bash
-python3 cad/sphenix_hcal/scripts/parse_inner_tile.py     # outlines, pocket, SiPM position, fiber loops → cad/sphenix_hcal/tile_params.json (about 25 s per tile)
-python3 cad/sphenix_hcal/scripts/export_mesh_json.py     # → sim/geant4/gdml/mesh/*_mesh.json (read by Geant4)
-```
-
-### Simulations
-
-```bash
-cd hw && mkdir -p OUT/scope
-sh sim/run_hv2.sh $PWD/OUT                     # bias supply at three DAC settings (ngspice)
-(cd OUT/scope && ngspice -b ../../sim/scope_guide.cir)   # one channel: injection, 1 p.e., mean muon
-python sim/plot_scope.py OUT                   # → docs/scope_guide.png
-python sim/thermal.py                          # board + case-air thermal model → docs/thermal.png
-python sim/emi_openems.py none OUT && python sim/plot_emi.py OUT    # 2.44 GHz coupling (openEMS)
-```
-
-```bash
-cd sim/geant4 && mkdir build && cd build
-cmake .. -DCMAKE_PREFIX_PATH=$CONDA_PREFIX && make -j2 hcal_tile      # in the conda env, -DEXPAT_LIBRARY/-DZLIB_LIBRARY (and *_INCLUDE_DIR) may be needed
-G4BUILD=$PWD sh ../scripts/run_tile.sh 12 200 run12                   # tile 12, 200 muons → run12/muon_panel_hits.csv
-HCAL_DEBUG=1 HCAL_DEBUG_EVENTS=20 ./hcal_tile run.mac                 # + photon_fate.csv, photon_tracks.csv (run.mac: /run/initialize, /run/beamOn N; ../macros/hcal_tile_run.mac and hcal_tile_vis.mac are ready-made)
-python3 ../scripts/plot_hcal_tile_results.py --csv muon_panel_hits.csv
-python3 ../scripts/debug_photons.py . ../gdml/mesh/InnerHCalTile01_EJ200_mesh.json debug.png
-```
-
-`HCAL_POCKET=1` keeps the connector pocket in the tile solid; `HCAL_EFFECTIVE_YIELD=1` restores the old formula fallback (not a transport result).
+| Simulation | Tool | Script |
+|---|---|---|
+| Muon rates and tracks | Geant4 | `sim/geant4/stack3.cc`, `sim/geant4/scripts/run_stack3.py` |
+| Light in one tile | Geant4 | `sim/geant4/hcal_tile.cc` |
+| Pulses, logic, bias | ngspice | `hw/sim/tri_afe.py` |
+| Supply drop, crosstalk | ngspice on the routed copper | `hw/sim/tri_traces.py` |
+| Dark noise | Monte Carlo in Python | `hw/sim/tri_dark.py` |
+| Wi-Fi pickup | openEMS | `hw/sim/tri_rf.py` |
+| Board heat | 2-D solver, KiTherm | `hw/sim/tri_thermal2d.py`, `hw/sim/tri_thermal.py` |
+| Airflow | OpenFOAM | `hw/sim/tri_airflow.py` |
+| Renders of the station | Blender | `hw/case/tri/render.py` |
+| Renders of the simulations | Blender | `hw/case/tri/sim_tracks.py`, `hw/case/tri/sim_fields.py`, `hw/case/tri/render_sims.py` |
+| Plots and colour bars | matplotlib | `hw/sim/tri_figures.py` |
 
 ---
 
-## Wright-style detector layouts (3 matched panels, printed + M3 only)
+## 8. Open questions
 
-Five architectural layouts for one detector of **three identical tiles** stacked 100 mm apart and exactly registered, so triple-coincidence overlap is 100 % for a vertical track. Panel holders now carry LED strips (5 mm edge-lit strip inside the wall plus a visible light band on the outer wall). Everything except tiles, PCBs, SiPM, LEDs, fiber and wires is 3D-printed; every joint is an M3 cap screw with a captive hex nut. Models are built in ClassCAD (`tools/classcad/wright/`), rendered with `hw/case/wright/render.py`.
+These need a decision or a measurement. The first three could change the board or the stand.
 
-| Fallingwater (tile 7) | Guggenheim (tile 10) |
+1. **What is the main goal?** Matching the existing network, watching space weather and teaching lead to different tile sizes and spacings.
+2. **Which tile shape, and how many are available?** One shape everywhere makes stations comparable. Larger tiles count faster but may not fit a
+   220 mm printer.
+3. **What connector and wiring do the real tile sensor boards have?** The design assumes U.FL with the bias on the shell.
+4. **Where will stations stand, and where does the data go?** This decides Wi-Fi or cable, the enclosure, and the data format and server.
+5. **How should air pressure be measured?** The rate depends on it, so it must be recorded. The choices are a sensor on the board or a nearby
+   weather station.
+
+**Known risks**
+
+- Tiles that spent time in the beam may be noisy. Measure the dark current of a few before relying on the default threshold.
+- U.FL is rated for 60 V AC and this design puts up to 83 V DC on it. That needs a sign-off.
+- The fiber loop follows the published design. GSU's own drawings may differ, which would change the light yield.
+- The parts search no longer reports stock for many small parts. Only the main chips are confirmed in stock.
+
+---
+
+## 9. Earlier designs and repository map
+
+None of these was built. They are documented in [hw/docs/earlier_designs.md](hw/docs/earlier_designs.md), including the data for all 12 tile shapes.
+
+| Design | In short |
 |---|---|
-| ![Fallingwater](hw/docs/wright/wright_A_fallingwater.png) | ![Guggenheim](hw/docs/wright/wright_B_guggenheim.png) |
-| **Robie (tile 9)** | **Hanna (tile 4)** |
-| ![Robie](hw/docs/wright/wright_C_robie.png) | ![Hanna](hw/docs/wright/wright_D_hanna.png) |
+| Rev D | four tiles, one 337 × 40 mm board behind the stack, about $35.57 landed at 100 |
+| Bench board | four channels on 150 × 70 mm with an FPGA and many test points |
+| Wright layouts | five architectural three-tile stands |
 
-![Taliesin (tile 5)](hw/docs/wright/wright_E_taliesin.png)
-
-Regenerate: `python3 hw/case/wright/tile_data.py 7 10 9 4 5 && node tools/classcad/wright/build.mjs && blender -b --factory-startup --python hw/case/wright/render.py -- A hw/docs/wright`. Outputs (STEP/STL per material group, manifest) go to `hw/out/wright/<layout>/`. Geometry is generated, not print-tested; tile wrap, fiber and wire thickness are shown schematically, and tiles 11–12 are too wide for a 230 mm bed without a second holder split.
-
-## 9. Design notes, open questions, repository map
-
-### Design notes
-
-- **The board follows the stack.** Channel cell *k* is at tile *k*'s height, so the coax is 57 mm and identical for all channels and all 12
-  shapes. The price is copper area: 135 cm² instead of 61 cm² for the earlier 96 × 64 mm board.
-- **Clips, not a tray.** Four small corner clips replace a tile-sized tray, so one design handles a 121 mm and a 403 mm tile.
-- **Bias.** The earlier PWM trim spanned only 26–70 V; MCP4728 → 1 k / 100 nF → 68 k into FB gives 52.9–83.0 V, with a 2N7002 holding the
-  boost off until HV_EN. The LC filter that rang at 2 V is an RC. 1 p.e. is 5.8 mV.
-- **U.FL jacks inside the case** replaced edge SMAs whose shells carried the bias. The external antenna removes the PCB-antenna keep-out.
-- **Footprints at any angle, tapered traces.** Small parts (up to six pads) may sit at any multiple of 15° when that shortens their nets by
-  10 %; every track leaving a pad starts as wide as the pad's narrow side (up to 0.45 mm) and tapers to the net width in six steps.
-- **Pipeline** (`hw/src/`): parts (LCSC/EasyEDA API) → circuit by pin name → placement (force + legalisation, identical channel cells) →
-  0.1 mm grid A* router (3 layers, soft rip-up) → taut copper with arc fillets and pad tapers → L2 ground plane → silk → Gerber X2 with
-  native arcs, Excellon with slots, BOM/CPL → KiCad export for DRC and 3D.
-
-### Open questions and risks
-
-- **The real fiber pattern and coupler.** The loop follows the published design; GSU's drawings of the inner-HCal tiles decide the actual
-  grooves. On the widest shapes a single loop leaves corners up to 90 mm from the fiber; longer real patterns would raise the yield.
-- **The U.FL voltage margin** (83 V DC against a 60 V AC rms rating, 200 V AC withstand) needs formal sign-off, although the bias no
-  longer reaches an outside surface.
-- **The long board.** Its price is an estimate, its long nets (HV, VREF, INJ, thresholds and hits, 50–250 mm) are unmeasured, and the
-  three-segment case has not been printed and fitted.
-- **Wi-Fi range** with the external antenna and the brass inserts is unmeasured (the test has an RSSI step: ≥ −65 dBm at 2 m). **USB
-  power banks** often switch off below 50–100 mA; the station draws 40–120 mA.
-- **The MC34063 reference is ±2 %**, about ±2 V on HV until the factory test stores each board's HV(TRIM) line.
-- **Via-in-pad:** the GND fan-out drops vias inside large pads; order filled and capped vias or check JLC's terms.
-- **Not done:** firmware (ESP-IDF; the USB protocol is specified in `hw/tools/station_test.py`); a real JLC quote; the EMI variants with
-  cans or an ABS cavity for this layout; Geant4 for shapes 02, 04, 05, 07, 08, 10, 11.
-
-### Repository map
-
-| Path | What |
+| Path | What is there |
 |---|---|
-| `hw/src/` | Board as code: `design.ts` (netlist), `floorplan.ts` + `place.ts` (placement, identical cells), `router.ts` + `autoroute.ts` (routing), `copper.ts` (smoothing, tapers), `planes.ts`, `silk.ts` + `labels.ts`, `gerber.ts`, `jlc.ts`, `kicad.ts`, `drc.ts`, `build.ts` (the driver) |
-| `hw/tools/` | `fetch_parts.ts` (LCSC/EasyEDA parts), `cost.ts` and `bom_cost.ts` (BOM and landed cost), `station_test.py` (factory test and the firmware's USB protocol), `cell_identity.py` (copper check) |
-| `hw/case/` | `case.py` (three case segments), `assembly.py` (FreeCAD tile stack, frame, plate, cables), `render_assembly.py` (Blender), `assembly_doc.py` (copies renders, refills the shape table here), `build_assemblies.sh` |
-| `hw/sim/` | ngspice (bias, front end, ripple, scope screens), `thermal.py`, `emi_openems.py` and their plot scripts |
-| `hw/docs/` | The figures used in this README: board renders, simulation plots, `assembly/` renders |
-| `hw/parts/` | The parts index and one folder per LCSC part (datasheets and 3D models are fetched on demand, not redistributed) |
-| `hw/out/` | Generated (git-ignored): Gerbers, BOM/CPL, KiCad file, case and assembly files |
-| `cad/sphenix_hcal/` | `tile_params.json`, the original tile GDMLs, `scripts/fiber_loop.py` (the fiber-loop generator), `scripts/parse_inner_tile.py`, `scripts/export_mesh_json.py`, and one STEP per tile shape in `step/` |
-| `sim/geant4/` | Geant4 tile model: `hcal_tile.cc` and `src/` (the `hcal_tile` program), `gdml/mesh/` (tile meshes and loops), `scripts/` (`run_tile.sh`, plots), `hcal_tiles_yield.json`. The older `muon_panel` program (the July 200 × 200 mm panel) still builds from the same CMake project and is not used |
-| `sim/python/` | `coincidence_rates.py` (coincidence and accidental rates), `sipm_to_tot.py` (SiPM charge to time over threshold) |
-| `figures/` | Geant4 result plots used in this README |
-| `tools/memguard.sh` | Runs heavy jobs under a memory cap |
-| `reference_documentation/` | Archived `muonTelescope` repositories, publications and earlier reviews |
-
-The LaTeX paper, the July reports and charts, the Octave plots, the Vision Pro visualiser, the Google-Drive scripts and the July
-panel renders were removed; `git log --diff-filter=D --name-only` finds them.
+| `hw/src/tri/` | the 3-channel board: circuit, floorplan, labels, build. The shared router and exporters are in `hw/src/` |
+| `hw/case/tri/` | the stand, and all render scripts |
+| `hw/sim/` | electronics, heat, airflow and radio simulations; `tri_*` belong to this design |
+| `hw/docs/` | images used in the documentation |
+| `hw/parts/` | one folder per part: footprint and data. Datasheets and 3D models are downloaded on demand |
+| `hw/tools/` | parts download, cost model and the Rev D test script |
+| `hw/out/` | generated files, not tracked by git |
+| `sim/geant4/` | the Geant4 programs and tile shapes |
+| `cad/sphenix_hcal/` | sPHENIX tile geometry and the fiber-loop generator |
+| `tools/`, `video/`, `figures/` | helper scripts, the project videos and older plots |
+| `reference_documentation/` | archived repositories, publications and reviews |
 
 ## License
 
-See [LICENSE](LICENSE). Third-party datasheets and 3D models belong to their manufacturers. They are fetched on demand
-(`cd hw && bun run parts`), not redistributed.
+See [LICENSE](LICENSE). Datasheets and 3D models belong to their manufacturers and are downloaded on demand, not redistributed.

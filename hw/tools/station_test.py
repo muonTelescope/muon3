@@ -19,7 +19,7 @@ Firmware line protocol (ESP32-S3 USB-CDC, 115200, one command per line, one repl
   COUNT <ch> <ms>           -> OK <hits>                         (PCNT, rising edges, pulses < 20 ns ignored)
   RSSI?                     -> OK <dBm>                          (joins the test AP "muon3-test", averages 20 beacons)
   SAVE <key> <value>        -> OK                                (NVS calibration store)
-Limits come from the simulations in hw/sim (see section 4 of the top-level README).
+Limits come from the simulations in hw/sim (see section 4 of hw/docs/earlier_designs.md).
 """
 import argparse, glob, sys, time
 

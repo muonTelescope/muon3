@@ -147,6 +147,8 @@ export async function fetchPart(lcsc: string, opts: { assets: boolean; datasheet
   const dir = ROOT + lcsc + "/";
   const cached = dir + "part.json";
   if (existsSync(cached) && !opts.assets) return JSON.parse(readFileSync(cached, "utf8"));
+  // the committed part.json is complete: use it when EasyEDA is not cached locally (it refuses bursts with a 403)
+  if (existsSync(cached) && !existsSync(CACHE + lcsc + ".json")) return JSON.parse(readFileSync(cached, "utf8"));
   const j = (await getJson(lcsc)).result;
   const cp = j.dataStr.head.c_para;
   const fp = parseFootprint(j.packageDetail);

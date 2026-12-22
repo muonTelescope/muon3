@@ -58,9 +58,11 @@ void PanelSteppingAction::UserSteppingAction(const G4Step* step) {
       const G4String creator = track->GetCreatorProcess() ? track->GetCreatorProcess()->GetProcessName() : "primary";
       const G4String preV = pre->GetPhysicalVolume() ? pre->GetPhysicalVolume()->GetName() : "none";
       const G4String postV = post->GetPhysicalVolume() ? post->GetPhysicalVolume()->GetName() : "OutOfWorld";
-      if (evt == 0 && (creator == "OpWLS" ? (track->GetTrackID() % 12) == 0 : track->GetTrackID() < 60000 && (track->GetTrackID() % 200) == 0))
+      if (evt == 0 && (creator == "OpWLS" ? (track->GetTrackID() % 12) == 0 : track->GetTrackID() < 60000 && (track->GetTrackID() % 200) == 0)) {
+        if (track->GetCurrentStepNumber() == 1) { const auto q = pre->GetPosition(); gDbg.trk << track->GetTrackID() << "," << creator << ",0," << q.x() / CLHEP::mm << "," << q.y() / CLHEP::mm << "," << q.z() / CLHEP::mm << "," << preV << "\n"; }
         gDbg.trk << track->GetTrackID() << "," << creator << "," << track->GetCurrentStepNumber() << "," << pos.x() / CLHEP::mm << ","
                  << pos.y() / CLHEP::mm << "," << pos.z() / CLHEP::mm << "," << preV << "\n";
+      }
       if (track->GetTrackStatus() == fStopAndKill || !post->GetPhysicalVolume()) {
         const auto* pd = post->GetProcessDefinedStep();
         gDbg.fate << evt << "," << track->GetTrackID() << "," << creator << "," << pos.x() / CLHEP::mm << "," << pos.y() / CLHEP::mm << ","

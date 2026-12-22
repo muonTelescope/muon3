@@ -44,7 +44,9 @@ set(COMMON_HEADERS
 add_executable(muon_panel muon_panel.cc ${COMMON_SOURCES} ${COMMON_HEADERS})
 add_executable(hcal_tile hcal_tile.cc ${COMMON_SOURCES} ${COMMON_HEADERS})
 
-foreach(tgt muon_panel hcal_tile)
+add_executable(stack3 stack3.cc)
+
+foreach(tgt muon_panel hcal_tile stack3)
   target_include_directories(${tgt} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${Geant4_INCLUDE_DIRS}
@@ -61,4 +63,4 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/gdml)
   file(COPY gdml DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
-install(TARGETS muon_panel hcal_tile DESTINATION bin)
+install(TARGETS muon_panel hcal_tile stack3 DESTINATION bin)
