@@ -23,8 +23,11 @@ def tex(m, png, W, H, x0=0, y0=0, emit=.0):     # picture mapped on world x / -y
     p.inputs["Scale"].default_value = (1 / (W * mm), 1 / (H * mm), 1); p.inputs["Location"].default_value = (-x0 / W, 1 + y0 / H, 0); t.links.new(g.outputs["Position"], p.inputs[0]); t.links.new(p.outputs[0], i.inputs[0]); t.links.new(i.outputs[0], b.inputs["Base Color"]); t.links.new(i.outputs[0], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = emit
 def frame(op=1.0, lid=True, tiles=.16):
     pla = mat("abs", (.05, .06, .075), .55, 0, op); acc = mat("abs2", (.93, .36, .06), .5, 0, max(op, .55)); sci = mat("scint", (.35, .55, 1), .15, 0, tiles)
-    for n in ("side_left", "side_right", "rear_panel"): stl(n, pla)
-    for n in ("bar_top", "bar_bottom") + (("lid",) if lid else ()): stl(n, acc)
+    alu = mat("alu", (.45, .47, .50), .35, .6, op)
+    for n in P["frame"]: stl(n, alu)
+    for n in P["prints"]:
+        if n[:4] == "clip" or (n == "lid" and lid): stl(n, acc)
+    stl("case_base", pla)
     for i in range(3): stl(f"tile_{i}", sci); stl(f"coupler_{i}", acc); stl(f"cap_{i}", acc)
 def muons():
     sc = reset(); d = load("tracks"); frame(.55, tiles=.30); M_ = d["muons"]; hot = glow("hit", (1, .75, .25), 9)
@@ -47,7 +50,7 @@ def heat(k="worst"):
         if o.type == "LIGHT": o.data.energy *= .45
     shoot(sc, "sim_heat_" + k, c, 205, 42, .19, 58)
 def air():
-    sc = reset(); d = load("air"); stl("rear_panel", mat("abs", (.05, .06, .075), .55)); stl("lid", mat("lid", (.93, .36, .06), .3, 0, .05)); board(place()); N = 10
+    sc = reset(); d = load("air"); stl("case_base", mat("abs", (.05, .06, .075), .55)); stl("lid", mat("lid", (.93, .36, .06), .3, 0, .05)); board(place()); N = 10
     B_ = [[] for _ in range(N)]; hi = d["hi"]
     for L in d["lines"][:190]:
         run, k0 = [], None

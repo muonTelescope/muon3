@@ -20,7 +20,7 @@ import { footprintSilk } from "../silk.ts";
 
 // 0.6 A Wi-Fi bursts: 0.127 mm necks dropped 97 mV on the way to the ESP32 (sim/tri_traces.py)
 { const n = Number(process.env.NECK ?? 0.3); if (n) Object.assign(POWER_NECK, { "3V3": n, "5V": n }); POWER_W["3V3"] = Number(process.env.W33 ?? 0.55); }
-const OUT = new URL("../../out/tri/", import.meta.url).pathname;
+const OUT = process.env.TRI_OUT ?? new URL("../../out/tri/", import.meta.url).pathname;
 mkdirSync(OUT + "gerber", { recursive: true });
 
 const t0 = performance.now();

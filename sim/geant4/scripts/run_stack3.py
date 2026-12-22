@@ -5,7 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 B, O, mode = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), sys.argv[3]
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.makedirs(O, exist_ok=True)
 P = lambda t: json.load(open(f"{HERE}/gdml/mesh/InnerHCalTile{t:02d}_EJ200_mesh.json"))["params"]
-TILES, PITCH, ROOF = (1, 6, 9, 12), (50, 75, 100), (0, 20)
+# all 12 shapes; TILES=2,3 PITCH=75 in the environment limits a run
+TILES, PITCH, ROOF = (tuple(int(v) for v in os.environ.get(k, d).split(",")) for k, d in (("TILES", "1,2,3,4,5,6,7,8,9,10,11,12"), ("PITCH", "50,75,100"), ("ROOF", "0,20")))
 
 def optical(a):
     t, s, n = a; d = f"{O}/opt_{t:02d}_{s}"; os.makedirs(d, exist_ok=True); p = P(t); b = p["bbox"]
@@ -45,6 +46,7 @@ if __name__ == "__main__":
                         e = [float(v) for v in l.split(",")]; pe = [x * rng.choice(k) if x > 0 else 0 for x in e]
                         for q, d in c.items():
                             h = [v >= q for v in pe]; d["s1"] += h[1]; d["c01"] += h[0] and h[1]; d["c12"] += h[1] and h[2]; d["c02"] += h[0] and h[2]; d["c012"] += all(h); d["adj"] += h[1] and (h[0] or h[2]); d["tru"] += all(x > 0.3 for x in e)
+                if not live: continue        # this spacing was not simulated for this tile
                 for q, d in c.items(): R["rates"].append(dict(tile=t, pitch=g, roof_cm=roof, thr_pe=q, live_min=round(live), eff3=round(d["c012"]/max(1, d["tru"]), 4), **{a: round(v / live, 2) for a, v in d.items() if a != "tru"}, hourly_pct=round(100/math.sqrt(60*d["adj"]/live), 2)))
     json.dump(R, open(f"{O}/stack3_results.json", "w"), indent=1)
     print(json.dumps(R["yield"], indent=0)); [print({k: v for k, v in r.items()}) for r in R["rates"] if r["thr_pe"] == 5]

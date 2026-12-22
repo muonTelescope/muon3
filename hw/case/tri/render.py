@@ -1,10 +1,11 @@
 # Cycles renders of the 3-tile station (run on Chimera):
 #   blender -b --factory-startup --python hw/case/tri/render.py -- CASE_DIR BOARD_GLB OUTDIR [scale] [samples] [views]
-# CASE_DIR: STL parts + params.json from model.py. BOARD_GLB: kicad-cli pcb export glb. Views: hero, rear, open, exploded, board, boardtop.
+# CASE_DIR: STL parts + params.json from model.py. BOARD_GLB: kicad-cli pcb export glb. Views: hero, rear, open, exploded, family, board, boardtop.
+# family needs CASE_DIR01 … CASE_DIR12 next to CASE_DIR (model.py TILE=n OUT=dir).
 import bpy, json, math, os, sys
 from mathutils import Vector, Matrix
 a = sys.argv[sys.argv.index("--") + 1:]; CASE, GLB, OUT = a[:3]; SCALE = float(a[3]) if len(a) > 3 else 1; SAMP = int(a[4]) if len(a) > 4 else 128
-VIEWS = (a[5] if len(a) > 5 else "hero,rear,open,exploded,board,boardtop").split(","); P = json.load(open(CASE + "/params.json")); mm = 0.001; os.makedirs(OUT, exist_ok=True)
+VIEWS = (a[5] if len(a) > 5 else "hero,rear,open,exploded,family,board,boardtop").split(","); P = json.load(open(CASE + "/params.json")); mm = 0.001; os.makedirs(OUT, exist_ok=True)
 CX, CZ, L = P["CX"], P["CZ"], P["L"]
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"
@@ -49,30 +50,46 @@ def board(place=None):
     return new
 # board x -> -x, board up (y down negative in the GLB) -> +z, board normal -> +y; GLB: x 0..W, y -H..0, z 0 = underside
 def place(dy=0): return Matrix.Translation(((CX + 42) * mm, (P["YB"] + dy) * mm, (CZ + 27) * mm)) @ Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-def cable(i, dy, m, lidoff=0):   # coax: SiPM cap -> panel slot -> jack
-    z, jx = P["zt"][i], P["jacks"][i]; cu = bpy.data.curves.new("c", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = .57 * mm; s = cu.splines.new("NURBS"); zs = CZ + 33
-    pts = [(P["COUP"], L + 9, z), (P["COUP"] - 3, L + 13.4, z), (jx, L + 13.2, z + (zs - z) * .35), (jx, L + 13.2, zs - (6 if zs > z else -6)), (jx, P["YR"] - 1, zs), (jx, P["YB"] + 3 + dy, zs), (jx, P["YT"] + 2.0 + dy, CZ + 27), (jx, P["YT"] + 1.6 + dy, CZ + 24.5)]
+def cable(i, dy, m):   # coax: SiPM cap -> behind the tiles -> slot in the case base -> jack
+    z, jx = P["zt"][i], P["jacks"][i]; cu = bpy.data.curves.new("c", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = .57 * mm; s = cu.splines.new("NURBS"); zs, sx, yb = CZ + 33, min(jx, CX + 16 - 3 * i), P["Y0"] - 13
+    pts = [(P["COUP"], L + 9, z), (P["COUP"], L + 15, z), (sx, yb, z + (zs - z) * .35), (sx, yb, zs - (6 if zs > z else -6)), (sx, P["Y0"] - 4, zs), (sx, P["YB"] + 3 + dy, zs), (jx, P["YT"] + 2.0 + dy, CZ + 28), (jx, P["YT"] + 1.6 + dy, CZ + 24.5)]
     s.points.add(len(pts) - 1); [setattr(p, "co", (*(Vector(q) * mm), 1)) for p, q in zip(s.points, pts)]; s.use_endpoint_u = True; s.order_u = 3; o = bpy.data.objects.new("coax", cu); bpy.context.scene.collection.objects.link(o); cu.materials.append(m)
+def mats(): return dict(pla=mat("abs", (.035, .04, .05), .55), acc=mat("abs2", (.93, .36, .06), .5), alu=mat("alu", (.78, .79, .81), .32, 1), zinc=mat("zinc", (.45, .46, .48), .4, 1), vin=mat("vinyl", (.012, .012, .014), .28, 0, 1, .4), brass=mat("m3", (.6, .61, .64), .3, 1), coax=mat("coax", (.75, .75, .78), .4), scr=mat("screw", (.10, .10, .11), .35, 1))
+def screw(x, y, z, r, h, m, ax="y"): bpy.ops.mesh.primitive_cylinder_add(radius=r * mm, depth=h * mm, location=(x * mm, y * mm, z * mm), rotation=(math.pi / 2, 0, 0) if ax == "y" else (0, 0, 0)); bpy.context.object.data.materials.append(m)
+def parts(m, X=False, lid=True, off=(0, 0, 0), fine=True):   # everything of one station; X: exploded
+    o = Vector(off); D = lambda *v: tuple(o + Vector(v if X and v else (0, 0, 0)))
+    for n in P["frame"]:
+        r = "rear" in n or n in ("post_rl", "post_rr", "bracket_rl", "bracket_rr", "bracket_t2", "bracket_t3"); f = "front" in n or n in ("post_fl", "post_fr", "bracket_fl", "bracket_fr", "bracket_t0", "bracket_t1")
+        stl(n, m["zinc"] if "bracket" in n else m["alu"], D(0, 70 if r else -70 if f else 0, -45 if ("rail" in n or "tie" in n or "_t" in n) else 0))
+    for n in P["prints"]:
+        if n.startswith("clip"): stl(n, m["acc"], D(0, 38 if "_r" in n else -38, 0))
+        if n.startswith("cap"): stl(n, m["acc"], D(0, 22, 0))
+    stl("case_base", m["pla"], D(0, 105, 0)); lid and stl("lid", m["acc"], D(0, 200, 0))
+    for i in range(3): stl(f"tile_{i}", m["vin"], D()); stl(f"coupler_{i}", m["brass"], D())
+    if not fine: return
+    for c, x in P["PX"].items():
+        for z in P["zt"]: screw(x + o.x, (-.9 if c[0] == "f" else L + .9) + o.y + (0 if not X else -34 if c[0] == "f" else 34), z + 15, 4.6, 2.4, m["scr"])
+    for x, z in P["holes"]: screw(x + o.x, (P["YL"] if lid else P["YT"]) + 1.5 + (225 if X else 0) + o.y, z, 2.75, 3, m["brass"])
 def station(view):
-    sc = reset(); pla = mat("abs", (.035, .04, .05), .55); acc = mat("abs2", (.93, .36, .06), .5); vin = mat("vinyl", (.012, .012, .014), .28, 0, 1, .4); sci = mat("scint", (.78, .84, .96), .25); brass = mat("m3", (.6, .61, .64), .3, 1); coax = mat("coax", (.75, .75, .78), .4)
-    X = view == "exploded"; op = view in ("open", "exploded"); E = lambda *v: v if X else (0, 0, 0)
-    stl("side_left", pla, E(-75, 0, 0)); stl("side_right", pla, E(75, 0, 0)); stl("bar_top", acc, E(0, -55, 0)); stl("bar_bottom", acc, E(0, -55, 0)); stl("rear_panel", pla, E(0, 55, 0))
-    for i in range(3): stl(f"tile_{i}", vin if i or not X else vin); stl(f"coupler_{i}", brass); stl(f"cap_{i}", acc, E(0, 24, 0))
-    if not (view == "open"): stl("lid", acc, E(0, 150, 0))
-    else: stl("lid", acc, (118, 40, 0)) if False else None
-    if op: board(place(95 if X else 0))
-    if view == "open": [cable(i, 0, coax) for i in range(3)]
-    sv = mat("screw", (.55, .56, .58), .3, 1)
-    for x, z in P["holes"]:
-        bpy.ops.mesh.primitive_cylinder_add(radius=2.75 * mm, depth=3 * mm, location=(x * mm, ((P["YL"] if view != "open" else P["YT"]) + 1.5 + (180 if X else 0)) * mm, z * mm), rotation=(math.pi / 2, 0, 0)); bpy.context.object.data.materials.append(sv)
-    c = (CX * mm, 100 * mm, 75 * mm); studio(sc, c, .42, (P["Z0"] - .2) * mm)
-    if view == "hero": shoot(sc, "hero", c, 148, 22, .82, 62)
-    if view == "rear": shoot(sc, "rear", (CX * mm, .12, .074), 32, 20, .82, 62)
-    if view == "open": shoot(sc, "open", (CX * mm, .2, .078), 22, 16, .46, 60)
-    if view == "exploded": shoot(sc, "exploded", (CX * mm, .16, .07), 52, 24, 1.32, 60, (2400, 1350))
+    sc = reset(); m = mats(); X = view == "exploded"; op = view in ("open", "exploded"); parts(m, X, view != "open")
+    if op: board(place(145 if X else 0))
+    if view == "open": [cable(i, 0, m["coax"]) for i in range(3)]
+    c = (P["RX"] * mm, 98 * mm, 66 * mm); studio(sc, c, .42, (P["Z0"] - .2 - (45 if X else 0)) * mm)
+    if view == "hero": shoot(sc, "hero", c, 148, 22, .95, 60)
+    if view == "rear": shoot(sc, "rear", c, 32, 20, .95, 60)
+    if view == "open": shoot(sc, "open", (CX * mm, .21, .070), 22, 16, .50, 60)
+    if view == "exploded": shoot(sc, "exploded", (P["RX"] * mm, .165, .030), 56, 24, 1.38, 60, (2400, 1350))
+def family():   # all 12 tile shapes in the same frame
+    global CASE, P, CX, CZ, L
+    sc = reset(); m = mats(); base = CASE; x = [0, 0, 0]
+    for t in range(1, 13):
+        CASE = f"{base}{t:02d}"; P = json.load(open(CASE + "/params.json")); CX, CZ, L = P["CX"], P["CZ"], P["L"]; r = (t - 1) // 4; w = P["RAIL"]
+        parts(m, off=(x[r] - P["RX"] + w / 2, -r * 430, 0), fine=False); x[r] += w + 90
+    cx = max(x) / 2 - 45; c = (cx * mm, -.33, .06); studio(sc, c, 1.25, (P["Z0"] - .2) * mm); shoot(sc, "family", (cx * mm, -.36, .0), 180, 36, 3.55, 60, (2400, 1300))
 if __name__ == "__main__":
     for v in VIEWS:
         if v in ("hero", "rear", "open", "exploded"): station(v)
+        elif v == "family": family()
         else:
             sc = reset(); board(); c = (.042, -.027, .001); studio(sc, c, .17, -.004)
             if v == "board": shoot(sc, "board", c, 205, 38, .19, 58)

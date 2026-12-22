@@ -7,7 +7,8 @@ import json, sys, os, glob
 W, TAIR, SC = sys.argv[1], float(sys.argv[2]), sys.argv[3]; site = glob.glob(os.path.expanduser("~/muon3/opt/uvtools/kitherm/lib/python*/site-packages"))[0]; sys.path.insert(0, site)
 from kitherm import project as P, kicad
 I = {"typical": 0.12, "worst": 0.35}[SC]; IB = {"typical": 0.012, "worst": 0.025}[SC]
-PW = {"U1": 3.3 * I, "U3": 1.7 * (I + .03) + .025, "U6": 5 * IB * .6, "L1": 5 * IB * .15}
+HV = next(p["ref"] for p in json.load(open(os.path.dirname(os.path.abspath(__file__)) + "/../out/tri/board.json"))["parts"] if p["lcsc"] == "C100023")   # bias chip
+PW = {"U1": 3.3 * I, "U3": 1.7 * (I + .03) + .025, HV: 5 * IB * .6, "L1": 5 * IB * .15}
 f = W + "/muon3.thermal.json"; d = json.load(open(f)); b = getattr(kicad, "load", None) or kicad.load_board; b = b(W + "/muon3.kicad_pcb")
 d["sources"] = [P.new_source(b.footprint(r), "smd_package", round(p, 4)) for r, p in PW.items()]
 d["geometry"]["orientation"] = "vertical"; d["ambient_C"] = TAIR; d["case"] = f"{SC}_{TAIR:g}"

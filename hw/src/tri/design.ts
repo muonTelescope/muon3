@@ -12,17 +12,20 @@ export const P = {
   dac: "C478093",        // MCP4728, 0x60
   and4: "C6053",         // 74LVC08APW
   ams1117: "C6186", ldo33: "C485517", usblc6: "C2687116", usbc: "C2765186",
-  ufl: "C88374", ntcjack: "C160404", sd: "C393941", baro: "C92489",
+  ufl: "C88374", ntcjack: "C160404", sd: "C393941",
+  baro: "C5362283",      // BMP581, 0x46: ±0.5 Pa/K offset, ±10 Pa/year drift, 0.08 Pa noise
+  rht: "C2757850",       // AHT20, 0x38: humidity + temperature
+  accel: "C189624",      // LIS2DW12, 0x18: tilt of the stack, knocks
   mc34063: "C100023", bss123: "C78755", n2n7002: "C8545", l150u: "C135260", ll4148: "C3015531",
   bav99: "C2500", led: "C2286", button: "C720477",
 };
 export const CH = [0, 1, 2];
 /** nets that may sit on any free GPIO: the pin swapper picks the shortest assignment */
-export const SWAP = /^(HIT\d|C\d+|SD_\w+|SDA|SCL|INJ|HV_PWM|LED_STATUS)$/;
+export const SWAP = /^(HIT\d|C\d+|SD_\w+|SDA|SCL|INJ|HV_PWM|LED_STATUS|GNSS_\w+)$/;
 
 export async function build(): Promise<Circuit> {
   const c = new Circuit();
-  c.reserve("J1", "J2", "J3", "J4", "J5", "J6", "U1");
+  c.reserve("J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "U1");
 
   c.group = "usb";
   await c.add("J", P.usbc, { VBUS: "5V", GND: "GND", EH: "GND", CC1: "CC1", CC2: "CC2",
@@ -43,7 +46,7 @@ export async function build(): Promise<Circuit> {
     IO1: "HV_MON", IO2: "NTC0", IO4: "NTC1", IO5: "NTC2",           // ADC1 (usable with Wi-Fi on)
     IO7: "HV_EN",
     IO6: "HV_PWM", IO15: "INJ", IO16: "HIT0", IO17: "HIT1", IO18: "HIT2", IO8: "C01", IO9: "C12", IO10: "C02", IO11: "C012",
-    IO12: "SD_CS", IO13: "SD_MOSI", IO14: "SD_SCK", IO21: "SD_MISO", IO47: "SDA", IO48: "SCL", IO38: "LED_STATUS",
+    IO12: "SD_CS", IO13: "SD_MOSI", IO14: "SD_SCK", IO21: "SD_MISO", IO47: "SDA", IO48: "SCL", IO38: "LED_STATUS", IO40: "GNSS_TX", IO41: "GNSS_PPS",
     TXD0: "TXD0", RXD0: "RXD0",
   }, { ref: "U1" });
   await c.c("100n", "3V3", "GND"); await c.c("10u", "3V3", "GND", "0603");
@@ -59,10 +62,20 @@ export async function build(): Promise<Circuit> {
   await c.add("J", P.sd, SD_PINS, { ref: "J6", value: "microSD" });
   await c.r("10k", "3V3", "SD_CS"); await c.r("10k", "3V3", "SD_MISO"); await c.c("10u", "3V3", "GND", "0603");
 
-  // barometer footprint (BME280 / SPA06-003 are pin compatible): not fitted until JLC stock is confirmed
+  // environment: pressure and tilt next to each other, humidity by the USB edge where the case takes in cool air
   c.group = "baro";
-  { const u = await c.add("U", P.baro, { GND: "GND", VDD: "3V3", VDDIO: "3V3", CSB: "3V3", SDO: "GND", SDI: "SDA", SCK: "SCL" }, { value: "BARO DNP" }); u.dnp = true;
-    await c.c("100n", "3V3", "GND"); }
+  await c.add("U", P.baro, { VDD: "3V3", VDDIO: "3V3", CSB: "3V3", VSS: "GND", SDO: "GND", SCK: "SCL", SDI: "SDA", INT: "NC_BARO" }, { value: "BMP581" });
+  await c.c("100n", "3V3", "GND");
+  c.group = "accel";
+  await c.add("U", P.accel, { VDD: "3V3", VDDIO: "3V3", CS: "3V3", "SDO/SA0": "GND", "SCL/SPC": "SCL", "SDA/SDI/SDO": "SDA", GND: "GND", RES: "GND", NC: "NC_ACC", INT1: "NC_INT1", INT2: "NC_INT2" }, { value: "LIS2DW12" });
+  await c.c("100n", "3V3", "GND");
+  c.group = "rht";
+  await c.add("U", P.rht, { VDD: "3V3", GND: "GND", SCL: "SCL", SDA: "SDA", "1": "NC_RHT1", "6": "NC_RHT6" }, { value: "AHT20" });
+  await c.c("100n", "3V3", "GND");
+  // J7: STEMMA QT / Qwiic pinout for any further I2C sensor. J8: GNSS receiver, 3.3 V, its TX and its 1 pulse per second.
+  c.group = "ports";
+  await c.add("J", P.ntcjack, { "1": "GND", "2": "3V3", "3": "SDA", "4": "SCL", "5": "GND", "6": "GND" }, { ref: "J7", value: "I2C" });
+  await c.add("J", P.ntcjack, { "1": "GND", "2": "3V3", "3": "GNSS_TX", "4": "GNSS_PPS", "5": "GND", "6": "GND" }, { ref: "J8", value: "GNSS" });
 
   // tile thermistors: one 4-way JST-SH harness (NTC0, NTC1, NTC2, GND), 10k B3950 beads taped to the SiPM boards
   c.group = "ntc";

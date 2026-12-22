@@ -20,17 +20,17 @@ export function labels(b: Board, date: string) {
     if (!label(b, `TILE${i}`, [pt(x0 + 3.2, 1.8), pt(x0 + 14.6, 1.8), pt(x0 + 3.2, 3.6), pt(x0 + 14.6, 3.6), pt(x0 + 3.2, 5.4)], 1.2, opt)) missed.push(`TILE${i}`);
     if (i) for (let y = 7; y < CELLS.box.y1; y += 2) line(b, pt(x0 - 0.1, y), pt(x0 - 0.1, y + 1), 0.15);
   }
-  near(ref("J1"), "USB-C 5V"); near(ref("J5"), "TILE TEMP"); near(ref("J6"), "MICROSD"); if (!label(b, "ESP32-S3", [pt(60, 23.2), pt(62, 23.6), pt(70, 47), pt(66, 47), pt(72, 48), pt(66, 50.5), pt(72, 51)], 1.2, opt)) missed.push("ESP32-S3");
+  near(ref("J1"), "USB-C 5V"); near(ref("J5"), "TILE TEMP"); near(ref("J7"), "I2C"); near(ref("J8"), "GNSS"); near(ref("J6"), "MICROSD"); if (!label(b, "ESP32-S3", [pt(60, 23.2), pt(62, 23.6), pt(70, 47), pt(66, 47), pt(72, 48), pt(66, 50.5), pt(72, 51)], 1.2, opt)) missed.push("ESP32-S3");
   for (const p of b.parts) {
     if (p.lcsc === "TP") near(p, p.value);
     if (p.ref.startsWith("SW")) near(p, "BOOT");
     if (p.value === "STATUS") near(p, "STAT");
-    if (p.lcsc === P.and4) near(p, "COINC"); if (p.lcsc === P.dac) near(p, "DAC"); if (p.lcsc === P.baro) near(p, "BARO");
+    if (p.lcsc === P.and4) near(p, "COINC"); if (p.lcsc === P.dac) near(p, "DAC"); if (p.lcsc === P.baro) near(p, "BARO"); if (p.lcsc === P.accel) near(p, "TILT"); if (p.lcsc === P.rht) near(p, "RH");
     if (p.lcsc === P.mc34063) near(p, "BIAS 83V!");
   }
   const B = (s: string, y: number, h = 1.0) => text(b, s, pt(W / 2, y), h, { align: "center", layer: "bottom" });
-  B(`MUON3 TRI  REV A  ${date}`, 7, 1.8);
-  ["TILE SHELLS CARRY UP TO 83V BIAS: NEVER GROUND OR TOUCH", "VREF 1.5V   VTH = VREF - 5PE   HV = HVMON X 27.7",
+  B(`MUON3 TRI  REV B  ${date}`, 7, 1.8);
+  ["TILE SHELLS CARRY UP TO 83V BIAS: NEVER GROUND OR TOUCH", "VREF 1.5V   VTH = VREF - 10PE   HV = HVMON X 27.7",
     "INJ = 8PE ON ALL 3 CHANNELS", "COINC: C01 C12 C02 C012 TO PCNT, HITS TO MCPWM CAPTURE"].forEach((s, i) => B(s, 12 + 2.8 * i));
   B("JLCJLCJLCJLC", H - 5);
   clipSilkOverPads(b);
