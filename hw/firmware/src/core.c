@@ -115,21 +115,24 @@ static uint64_t get(const uint8_t *p, int n) { uint64_t v = 0; while (n--) v = v
 static uint16_t fix(float v, float k) { return v != v || fabsf(v * k) > 32767 ? NONE16 : (uint16_t)(int16_t)lroundf(v * k); }
 static float unfix(const uint8_t *p, float k) { uint16_t u = get(p, 2); return u == NONE16 ? NAN : (int16_t)u / k; }
 void rec_pack(uint8_t o[REC_SIZE], uint32_t index, uint64_t boot, const minute_t *m) {
-    memset(o, 0, REC_SIZE); o[0] = 'M'; o[1] = '3'; o[2] = 1; o[3] = m->physics | m->env_ok << 1 | m->hv_settled << 2 | m->overflow << 3;
+    memset(o, 0, REC_SIZE); o[0] = 'M'; o[1] = '3'; o[2] = 2; o[3] = m->physics | m->env_ok << 1 | m->hv_settled << 2 | m->overflow << 3;
     put(o + 4, index, 4); put(o + 8, boot, 8); put(o + 16, m->uptime_ms, 8); put(o + 24, m->epoch, 4); put(o + 28, m->sequence, 4); put(o + 32, m->interval_ms, 4);
     for (int i = 0; i < 8; i++) put(o + 36 + 4 * i, m->pattern[i], 4);
     for (int i = 0; i < NCH; i++) put(o + 68 + 4 * i, m->edges[i], 4), put(o + 82 + 2 * i, fix(m->drop[i], 1000), 2), put(o + 88 + 2 * i, fix(m->tile_c[i], 100), 2), put(o + 94 + 2 * i, fix(m->thr_pe[i], 100), 2);
     put(o + 80, fix(m->hv, 100), 2); put(o + 100, m->env_ok ? (uint32_t)lroundf(m->pressure_pa * 10) : 0, 4);
-    put(o + 104, fix(m->air_c, 100), 2); put(o + 106, fix(m->humidity, 100), 2); put(o + 108, fix(m->tilt_deg, 100), 2); o[110] = m->bias_warn; put(o + 124, crc32(o, 124), 4);
+    put(o + 104, fix(m->air_c, 100), 2); put(o + 106, fix(m->humidity, 100), 2); put(o + 108, fix(m->tilt_deg, 100), 2); o[110] = m->bias_warn; o[111] = m->baro; for (int i = 0; i < NCH; i++) put(o + 112 + 2 * i, fix(m->width_ns[i], 1), 2);
+    uint32_t lux; memcpy(&lux, &m->lux, 4); put(o + 120, lux, 4); put(o + 124, crc32(o, 124), 4);
 }
 bool rec_unpack(const uint8_t p[REC_SIZE], uint32_t *index, uint64_t *boot, minute_t *m) {
-    if (p[0] != 'M' || p[1] != '3' || p[2] != 1 || get(p + 124, 4) != crc32(p, 124)) return false;
+    if (p[0] != 'M' || p[1] != '3' || p[2] != 2 || get(p + 124, 4) != crc32(p, 124)) return false;
     *index = get(p + 4, 4); if (!m) return true;
     memset(m, 0, sizeof *m); *boot = get(p + 8, 8); m->physics = p[3] & 1; m->env_ok = p[3] >> 1 & 1; m->hv_settled = p[3] >> 2 & 1; m->overflow = p[3] >> 3 & 1;
     m->uptime_ms = get(p + 16, 8); m->epoch = get(p + 24, 4); m->sequence = get(p + 28, 4); m->interval_ms = get(p + 32, 4);
     for (int i = 0; i < 8; i++) m->pattern[i] = get(p + 36 + 4 * i, 4);
     for (int i = 0; i < NCH; i++) m->edges[i] = get(p + 68 + 4 * i, 4), m->drop[i] = unfix(p + 82 + 2 * i, 1000), m->tile_c[i] = unfix(p + 88 + 2 * i, 100), m->thr_pe[i] = unfix(p + 94 + 2 * i, 100);
-    m->hv = unfix(p + 80, 100); m->pressure_pa = get(p + 100, 4) / 10.f; m->air_c = unfix(p + 104, 100); m->humidity = unfix(p + 106, 100); m->tilt_deg = unfix(p + 108, 100); m->bias_warn = p[110];
+    m->hv = unfix(p + 80, 100); m->pressure_pa = get(p + 100, 4) / 10.f; m->air_c = unfix(p + 104, 100); m->humidity = unfix(p + 106, 100); m->tilt_deg = unfix(p + 108, 100); m->bias_warn = p[110]; m->baro = p[111];
+    for (int i = 0; i < NCH; i++) m->width_ns[i] = unfix(p + 112 + 2 * i, 1);
+    uint32_t lux = get(p + 120, 4); memcpy(&m->lux, &lux, 4);
     derive(m->pattern, m->count); return true;
 }
 bool rec_blank(const uint8_t p[REC_SIZE]) { for (unsigned i = 0; i < REC_SIZE; i++) if (p[i] != 0xFF) return false; return true; }
@@ -157,7 +160,7 @@ int iso_utc(char *b, size_t n, uint64_t e) {
 // The first 19 columns are those of the older stations (gLowCost-iOs docs/DATA-FORMAT.md), so existing scripts read them. The rest is new.
 const char CSV_HEADER[] = "epoch,iso,ch01_p13,ch02_p12,ch12_p11,ch012_p22,gpio6_p31,gpio5_p29,gpio16_p36,sequence,uptime_ms,interval_ms,physics_valid,wifi_off,hv_settled,time_set,env_valid,temp_c,pressure_hpa,"
     "schema,device_id,boot_id,firmware,label,humidity_pct,tilt_deg,hv_measured_v,trim0_v,trim1_v,trim2_v,tile0_c,tile1_c,tile2_c,thr0_pe,thr1_pe,thr2_pe,"
-    "only0,only1,only01,only2,only02,only12,all012,dead_time,edges0,edges1,edges2,overflow,bias_warn\n";
+    "only0,only1,only01,only2,only02,only12,all012,dead_time,edges0,edges1,edges2,overflow,bias_warn,width0_ns,width1_ns,width2_ns,light_lux,barometer\n";
 static int num(char *b, size_t n, float v, int dp) { return v != v ? snprintf(b, n, ",") : snprintf(b, n, ",%.*f", dp, (double)v); }
 int csv_row(char *b, size_t n, const uint8_t d[6], uint64_t boot, const minute_t *m, const char *label) {
     char iso[24] = ""; size_t k = 0;
@@ -172,7 +175,9 @@ int csv_row(char *b, size_t n, const uint8_t d[6], uint64_t boot, const minute_t
     for (int i = 0; i < NCH; i++) F(m->tile_c[i], 2);
     for (int i = 0; i < NCH; i++) F(m->thr_pe[i], 1);
     for (int i = 1; i < 8; i++) P(snprintf(b + k, n - k, ",%lu", (unsigned long)m->pattern[i]));
-    P(snprintf(b + k, n - k, ",%lu,%lu,%lu,%lu,%d,%u\n", (unsigned long)m->pattern[0], (unsigned long)m->edges[0], (unsigned long)m->edges[1], (unsigned long)m->edges[2], m->overflow, m->bias_warn));
+    P(snprintf(b + k, n - k, ",%lu,%lu,%lu,%lu,%d,%u", (unsigned long)m->pattern[0], (unsigned long)m->edges[0], (unsigned long)m->edges[1], (unsigned long)m->edges[2], m->overflow, m->bias_warn));
+    for (int i = 0; i < NCH; i++) F(m->width_ns[i], 0);
+    F(m->lux, 2); P(snprintf(b + k, n - k, ",%s\n", m->baro == BARO_BMP581 ? "BMP581" : m->baro == BARO_HP203B ? "HP203B" : ""));
     return (int)k;
 }
 int base64(char *o, const uint8_t *p, size_t n) {
@@ -213,6 +218,12 @@ void label_clean(char *s) {
     *o = 0;
 }
 
+float width_median(const uint16_t h[WIDTH_BINS]) {
+    uint32_t n = 0, c = 0; for (int i = 0; i < WIDTH_BINS; i++) n += h[i];
+    if (n < 8) return NAN;
+    for (int i = 0; i < WIDTH_BINS; i++) { if (2 * (c + h[i]) >= n) return (i + (n / 2.f - c) / h[i]) * WIDTH_BIN_NS; c += h[i]; }
+    return NAN;
+}
 float half_height_mv(const float *mv, const float *hit, int n, float shots) {
     for (int i = 1; i < n; i++) if (hit[i - 1] >= shots / 2 && hit[i] < shots / 2) return mv[i - 1] + (mv[i] - mv[i - 1]) * (hit[i - 1] - shots / 2) / (hit[i - 1] - hit[i]);
     return 0;

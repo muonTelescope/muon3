@@ -19,6 +19,8 @@ def add(ref, sym, fp, val, lcsc, conn, at, group):
 def r(v, a, b, at, g, fp=R4): return add("R", "Device:R", fp, v, RES[v, fp], {1: a, 2: b}, at, g)
 def c(v, a, b, at, g, fp=C4): return add("C", "Device:C", fp, v, CAP[v, fp], {1: a, 2: b}, at, g)
 def tp(net, at, g): return add("TP", "Connector:TestPoint", "TestPoint:TestPoint_Pad_D1.0mm", net, "", {1: net}, at, g)
+JIG = {}                                      # pads on the bare underside for a pin jig, all on one 2.54 mm grid that starts at the first mounting hole
+def jig(net, i, j, g): JIG[add("TP", "Connector:TestPoint", "TestPoint:TestPoint_Pad_D1.5mm", net, "", {1: net}, (round(3.5 + 2.54 * i, 3), round(3.5 + 2.54 * j, 3), 0), g)] = (i, j)
 USBC = lambda ref, val, vbus, cc1, cc2, dp, dm, at, g: add(ref, "Connector:USB_C_Receptacle_USB2.0_16P", "station:USB_C_16P_ShouHan", val, "C2765186",
     {**dict.fromkeys("A4 A9 B4 B9".split(), vbus), **dict.fromkeys("A1 A12 B1 B12 SH".split(), "GND"), "A5": cc1, "B5": cc2, "A6": dp, "B6": dp, "A7": dm, "B7": dm, "A8": None, "B8": None}, at, g)
 
@@ -31,7 +33,8 @@ for ref, out, y in (("U2", "3V3", 32.0), ("U3", "3V3A", 27.7)):
     add(ref, "Regulator_Linear:TLV75733PDBV", S235, "TLV75733", "C485517", {1: "5V", 2: "GND", 3: "5V", 4: None, 5: out}, (14.5, y, 0), g)
     c("1u", "5V", "GND", (11.4, y + .4, 90), g); c("10u", out, "GND", (18.0, y, 270), g, C6)
 c("10u", "3V3", "GND", (20.0, 32.0, 270), g, C6)
-tp("5V", (22.6, 34.2, 0), g); tp("3V3", (22.6, 31.8, 0), g); tp("3V3A", (20.9, 27.4, 0), g); tp("GND", (22.6, 29.4, 0), g)
+for k, n in enumerate(("5V", "GND", "3V3", "3V3A", "BOOT")): jig(n, 11 + k, 16, g)
+for k, n in enumerate(("SWCLK", "SWDIO", "RUN")): jig(n, 11 + k, 7, g)
 
 # ---- controller
 g = "mcu"; MX, MY = 38.5, 31.2
@@ -45,7 +48,6 @@ add("U1", "MCU_RaspberryPi:RP2040", "Package_DFN_QFN:QFN-56-1EP_7x7mm_P0.4mm_EP3
 for x, y, a in ((43.7, 34, 0), (43.7, 29.4, 0), (37.5, 25.8, 90), (33.4, 30, 180), (33.4, 34.7, 180), (37.9, 36.4, 270)): c("100n", "3V3", "GND", (x, y, a), g)   # pins 1, 10, 22, 33, 42, 48/49
 c("100n", "3V3A", "GND", (34.4, 36.7, 270), g); c("1u", "3V3", "GND", (35.6, 36.7, 270), g); c("1u", "1V1", "GND", (36.7, 36.9, 270), g); c("100n", "1V1", "GND", (39, 36.4, 270), g); c("100n", "1V1", "GND", (36.4, 25.8, 90), g)
 r("10k", "3V3", "RUN", (34.5, 25.4, 90), g); r("5.1k", "3V3", "SDA", (28.9, 28.4, 0), g); r("5.1k", "3V3", "SCL", (28.9, 27.2, 0), g)
-tp("RUN", (34.9, 22.6, 0), g); tp("SWDIO", (32.5, 22.6, 0), g); tp("SWCLK", (30.1, 22.6, 0), g)
 r("1k", "3V3", "LED_A", (65.3, 28.6, 0), g); add("D", "Device:LED", "LED_SMD:LED_0603_1608Metric", "STATUS", "C2286", {1: "LED", 2: "LED_A"}, (68.5, 28.6, 180), g)   # lit while LED is low
 add("Y1", "Device:Crystal_GND24", "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm", "12MHz", "C9002", {1: "XIN", 2: "GND", 3: "XO", 4: "GND"}, (41.3, 23, 180), g)
 r("1k", "XOUT", "XO", (38.7, 25.4, 90), g); c("33p", "XIN", "GND", (44.3, 23.6, 90), g); c("33p", "XO", "GND", (38.3, 22.6, 270), g)
@@ -64,9 +66,10 @@ r("39k", "3V3", "PCC1", (67.1, 33.8, 270), g); r("18k", "PB1", "PCC1", (65.9, 33
 
 # ---- environment sensors and the port for more
 g = "sensors"
-add("U7", "station:BMP581", "station:BMP581", "BMP581", "C5362283", {1: "3V3", 2: "SCL", 3: "GND", 4: "SDA", 5: "GND", 6: "3V3", 7: None, 8: "GND", 9: "GND", 10: "3V3"}, (32.5, 41.0, 0), g); c("100n", "3V3", "GND", (32.5, 38.9, 0), g)
-add("U8", "station:LIS2DW12", "Package_LGA:LGA-12_2x2mm_P0.5mm", "LIS2DW12", "C189624", {1: "SCL", 2: "3V3", 3: "GND", 4: "SDA", 5: None, 6: "GND", 7: "GND", 8: "GND", 9: "3V3", 10: "3V3", 11: None, 12: None}, (37.5, 41.0, 0), g); c("100n", "3V3", "GND", (37.5, 38.8, 0), g)
-add("U9", "station:AHT20", "station:AHT20", "AHT20", "C2757850", {1: None, 2: "3V3", 3: "SCL", 4: "SDA", 5: "GND", 6: None}, (26.4, H - 5.4, 0), g); c("100n", "3V3", "GND", (26.4, 37.6, 0), g)
+add("U7", "station:HP203B", "station:HP203B", "HP203B", "C138665", {1: None, 2: "GND", 3: "3V3", 4: None, 5: "SCL", 6: "SDA", 7: None, 8: "3V3"}, (32.4, 41.2, 0), g); c("100n", "3V3", "GND", (32.4, 38.0, 0), g)    # address 0x76
+add("U8", "station:LIS2DW12TR-MS", "Package_LGA:LGA-12_2x2mm_P0.5mm", "LIS2DW12TR-MS", "C50385411", {1: "3V3", 2: "SDA", 3: "3V3", 4: "GND", 5: None, 6: None, 7: "3V3", 8: "GND", 9: "GND", 10: "3V3", 11: None, 12: "SCL"}, (37.5, 41.0, 0), g); c("100n", "3V3", "GND", (37.5, 38.8, 0), g)    # not ST's pinout! address 0x19
+add("U9", "Sensor_Humidity:SHT4x", "Sensor_Humidity:Sensirion_DFN-4_1.5x1.5mm_P0.8mm_SHT4x_NoCentralPad", "SHT40", "C2848306", {1: "SDA", 2: "SCL", 3: "3V3", 4: "GND"}, (26.4, H - 5.4, 0), g); c("100n", "3V3", "GND", (26.4, 38.4, 0), g)    # address 0x44
+add("U19", "station:LTR-308ALS", "station:LTR-308ALS", "LTR-308ALS", "C492382", {1: "3V3", 2: None, 3: "GND", 4: "SCL", 5: None, 6: "SDA"}, (28.6, 32.6, 0), g); c("100n", "3V3", "GND", (28.6, 30.4, 0), g)    # address 0x53
 JST = lambda ref, val, n, y: add(ref, "Connector_Generic_MountingPin:Conn_01x04_MountingPin", "Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal", val, "C160404", {1: n[0], 2: n[1], 3: n[2], 4: n[3], "MP": "GND"}, (3.5, y, 270), g)
 JST("J7", "I2C", ("GND", "3V3", "SDA", "SCL"), 23.8)
 g = "ntc"; JST("J5", "TILE TEMP", ("NTC0", "NTC1", "NTC2", "GND"), 33.2)
@@ -74,9 +77,10 @@ for i in range(3): r("10k", "3V3A", f"NTC{i}", (9.0, 22.2 + 1.2 * i, 0), g); c("
 
 # ---- bias boost, 53 to 84 V: HV = 1.25 + 1.02M (1.25/18k + (1.25 - Vtrim)/110k)
 g = "bias"
-add("U10", "station:MC34063A", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "MC34063A", "C100023", {1: "5V", 2: "HV_DRV", 3: "HV_CT", 4: "GND", 5: "HV_FB", 6: "5V", 7: "HV_IPK", 8: "5V"}, (64.6, 15.4, 0), g)
-c("10u", "5V", "GND", (59, 18.6, 0), g, C8); c("100n", "5V", "GND", (69.4, 16, 0), g); c("470p", "HV_CT", "GND", (59.8, 16.4, 180), g)
-r("2.2", "5V", "HV_IPK", (69.45, 12.6, 90), g, R8); add("L1", "Device:L", "Inductor_SMD:L_APV_ANR4030", "150u", "C135260", {1: "HV_IPK", 2: "HV_SW"}, (64.8, 9.9, 180), g)
+add("F1", "Device:Polyfuse", "Fuse:Fuse_0805_2012Metric", "200mA", "C883102", {1: "5V", 2: "5VB"}, (58.8, 20.9, 0), g)    # holds 0.2 A, trips at 0.5 A: a shorted Q (about 0.7 A) cannot burn
+add("U10", "station:MC34063A", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "MC34063A", "C100023", {1: "5VB", 2: "HV_DRV", 3: "HV_CT", 4: "GND", 5: "HV_FB", 6: "5VB", 7: "HV_IPK", 8: "5VB"}, (64.6, 15.4, 0), g)
+c("10u", "5VB", "GND", (59, 18.6, 0), g, C8); c("100n", "5VB", "GND", (69.4, 16, 0), g); c("470p", "HV_CT", "GND", (59.8, 16.4, 180), g)
+r("2.2", "5VB", "HV_IPK", (69.45, 12.6, 90), g, R8); add("L1", "Device:L", "Inductor_SMD:L_APV_ANR4030", "150u", "C135260", {1: "HV_IPK", 2: "HV_SW"}, (64.8, 9.9, 180), g)
 add("Q", "Transistor_FET:BSS123", S23, "BSS123", "C78755", {1: "HV_GATE", 2: "GND", 3: "HV_SW"}, (59.6, 11.4, 0), g); r("1k", "HV_DRV", "GND", (59.4, 14.2, 180), g); r("330", "HV_DRV", "HV_GATE", (55.6, 13.4, 180), g)
 add("D", "Diode:LL4148", "Diode_SMD:D_MiniMELF", "LL4148", "C3015531", {1: "HV_RAW", 2: "HV_SW"}, (64.4, 5.9, 180), g)
 c("1u 100V", "HV_RAW", "GND", (66, 3.2, 180), g, C12); c("100n 100V", "HV_RAW", "GND", (69.6, 6.6, 90), g, C8)
@@ -86,7 +90,7 @@ r("1M", "HV", "HV_MON_MID", (75.4, 15.2, 270), g, R8); r("1M", "HV_MON_MID", "HV
 r("100k", "HV_TRIM", "HV_FB", (69.2, 21, 0), g); c("1u", "HV_TRIM", "GND", (66.8, 21, 180), g); r("10k", "HV_PWM", "HV_TRIM", (66.8, 22.2, 0), g); r("10k", "3V3", "HV_PWM", (64.4, 22.2, 0), g)
 add("D", "Diode:LL4148", "Diode_SMD:D_MiniMELF", "LL4148", "C3015531", {1: "HV_FB", 2: "HV_OFF"}, (65.6, 19.3, 0), g)
 r("10k", "3V3", "HV_OFF", (61.8, 22.2, 0), g); add("Q", "Transistor_FET:BSS123", S23, "BSS123", "C78755", {1: "HV_EN", 2: "GND", 3: "HV_OFF"}, (68.6, 24.8, 180), g); r("100k", "HV_EN", "GND", (72, 24.8, 270), g)
-tp("HV", (77.4, 8, 0), g)
+jig("HV", 29, 2, g)
 # hardware limit, no software: U18 compares HV_RAW x 75k/2.075M with 3V3A and grounds the switch gate above 91 V (88.6 to 94 V with 1 % parts). Runs from 5 V, so losing 3V3A also stops the boost
 r("1M", "HV_RAW", "HV_LIM_MID", (70.2, 1.7, 180), g, R8); r("1M", "HV_LIM_MID", "HV_LIM", (70.2, 3.75, 0), g, R8); r("75k", "HV_LIM", "GND", (59.4, 6.3, 180), g); c("470p", "HV_LIM", "GND", (59.4, 7.4, 180), g)
 add("U18", "station:LMV321", S235, "LMV321", "C7972", {1: "HV_LIM", 2: "GND", 3: "3V3A", 4: "HV_STOP", 5: "5V"}, (59.4, 3.8, 0), g); c("100n", "5V", "GND", (59.4, 1.4, 0), g)
@@ -95,7 +99,7 @@ add("Q", "Transistor_FET:BSS123", S23, "BSS123", "C78755", {1: "HV_STOP", 2: "GN
 # ---- 1.5 V baseline, buffered once for all channels
 g = "vref"
 r("12k", "3V3A", "VREF_D", (15.2, 23.6, 270), g); r("10k", "VREF_D", "GND", (16.4, 23.6, 90), g); c("1u", "VREF_D", "GND", (17.6, 23.6, 270), g)
-add("U11", "station:LMV321", S235, "LMV321", "C7972", {1: "VREF_D", 2: "GND", 3: "VREF", 4: "VREF", 5: "3V3A"}, (21.0, 23.4, 0), g); c("100n", "3V3A", "GND", (24.2, 22.6, 0), g); tp("VREF", (24.4, 24.8, 0), g)
+add("U11", "station:LMV321", S235, "LMV321", "C7972", {1: "VREF_D", 2: "GND", 3: "VREF", 4: "VREF", 5: "3V3A"}, (21.0, 23.4, 0), g); c("100n", "3V3A", "GND", (24.2, 22.6, 0), g); jig("VREF", 8, 8, g)
 r("10k", "INJ", "INJ_D", (47.6, 23.0, 180), g); r("1k", "INJ_D", "GND", (47.6, 24.2, 180), g)          # 0.30 V x 1 pF = 8 p.e. on all channels
 
 # ---- three identical channels. VTH = VREF - (VREF - Vpwm) x 1k/11.1k: 0 to 27 p.e. below the baseline
@@ -111,6 +115,7 @@ for i, x in enumerate(CX):
     c("100n", "3V3A", "GND", (x - 2.9, 14.8, 180), g); c("100n", vt, "GND", (x + 3.0, 16.8, 0), g); r("1k", "VREF", vt, (x + 3.0, 15.4, 180), g)
     r("6.8k", f"VPWMF{i}", vt, (x + 3.0, 18.0, 180), g); c("1u", f"VPWMF{i}", "GND", (x + 5.8, 18.6, 270), g); r("3.3k", f"VPWM{i}", f"VPWMF{i}", (x + 3.0, 19.3, 0), g)
     r("27", f"CMP{i}", f"HIT{i}", (x - .8, 19.4, 270), g); tp(tia, (x - 3.4, 12.2, 0), g)
+    jig(f"HVJ{i}", (2, 8, 14)[i], 1, g)                                                        # each tile's own bias: the trims are measured once per board
     # tile trim: the transistor draws 0 to 0.12 mA through this tile's 47k and lowers its bias by 0 to 5.7 V
     add("Q", "Transistor_BJT:MMBT5551L", S23, "MMBT5551", "C152516", {1: f"TRIMF{i}", 2: f"TRIME{i}", 3: f"HVJ{i}"}, (x - 7.0, 8.4, 90), g); r("22k", f"TRIME{i}", "GND", (x - 6.6, 11.4, 0), g)
     r("10k", f"TRIM{i}", f"TRIMF{i}", (x - 6.6, 13.8, 180), g); c("1u", f"TRIMF{i}", "GND", (x - 6.6, 12.6, 0), g)

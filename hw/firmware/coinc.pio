@@ -32,3 +32,18 @@ idle:
     nop          [15]       ; let every gate of this event end before looking again
     nop          [4]
 .wrap
+
+; Time over threshold, for watching each tile's light output. Three copies in the second PIO block (in_base = jmp_pin = HIT pin).
+; Pushes the number of 2-clock turns (16 ns) the comparator stayed high. If the FIFO is full the value is dropped: counting never waits for this.
+.program width
+.wrap_target
+    mov x, ~null
+    wait 0 pin 0
+    wait 1 pin 0
+turn:
+    jmp x-- high
+high:
+    jmp pin turn
+    mov isr, ~x
+    push noblock
+.wrap

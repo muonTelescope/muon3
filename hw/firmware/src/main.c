@@ -11,9 +11,6 @@
 #include "pico/rand.h"
 #include "pico/stdlib.h"
 #include "pico/unique_id.h"
-#ifndef MINUTE_MS
-#define MINUTE_MS 60000u
-#endif
 
 static config_t cfg;
 static bias_t bias;
@@ -57,21 +54,22 @@ static void packet_line(void) {
     packet_encode(p, &totals, &last, &w); base64(b, p, sizeof p); say("{\"type\":\"packet\",\"data\":\"%s\"}", b);
 }
 static void live(void) {
-    char a[8][16]; static uint32_t before[4]; uint32_t c[NCOUNT], now[4]; derive(minute_counts.pattern, c); now[0] = c[C01]; now[1] = c[C02]; now[2] = c[C12]; now[3] = c[C012];
+    char a[9][16]; static uint32_t before[4]; uint32_t c[NCOUNT], now[4]; derive(minute_counts.pattern, c); now[0] = c[C01]; now[1] = c[C02]; now[2] = c[C12]; now[3] = c[C012];
     for (int i = 0; i < 4; i++) if (now[i] < before[i]) before[i] = 0;
-    say("{\"type\":\"live\",\"uptime_ms\":%llu,\"new\":[%lu,%lu,%lu,%lu],\"singles\":[%lu,%lu,%lu],\"bias\":\"%s\",\"hv\":%s,\"tile_c\":[%s,%s,%s],\"pressure_hpa\":%s,\"air_c\":%s,\"humidity\":%s,\"tilt\":%s}", ms(),
+    say("{\"type\":\"live\",\"uptime_ms\":%llu,\"new\":[%lu,%lu,%lu,%lu],\"singles\":[%lu,%lu,%lu],\"bias\":\"%s\",\"hv\":%s,\"tile_c\":[%s,%s,%s],\"pressure_hpa\":%s,\"air_c\":%s,\"humidity\":%s,\"tilt\":%s,\"lux\":%s}", ms(),
         (unsigned long)(now[0] - before[0]), (unsigned long)(now[1] - before[1]), (unsigned long)(now[2] - before[2]), (unsigned long)(now[3] - before[3]), (unsigned long)c[S0], (unsigned long)c[S1], (unsigned long)c[S2],
-        BIAS_NAME[bias.state], num(a[0], bias.meas, 2), num(a[1], tile_c[0], 2), num(a[2], tile_c[1], 2), num(a[3], tile_c[2], 2), num(a[4], env.pressure_pa / 100, 2), num(a[5], env.air_c, 2), num(a[6], env.humidity, 1), num(a[7], env.tilt_deg, 1));
+        BIAS_NAME[bias.state], num(a[0], bias.meas, 2), num(a[1], tile_c[0], 2), num(a[2], tile_c[1], 2), num(a[3], tile_c[2], 2), num(a[4], env.pressure_pa / 100, 2), num(a[5], env.air_c, 2), num(a[6], env.humidity, 1), num(a[7], env.tilt_deg, 1), num(a[8], env.lux, 2));
     memcpy(before, now, sizeof before);
 }
 static void row(const char *type, uint32_t index, uint64_t boot, const minute_t *m) {
-    static char csv[640]; int n = csv_row(csv, sizeof csv, totals.device_id, boot, m, cfg.label); if (n <= 0) return;
+    static char csv[720]; int n = csv_row(csv, sizeof csv, totals.device_id, boot, m, cfg.label); if (n <= 0) return;
     csv[n - 1] = 0; say("{\"type\":\"%s\",\"index\":%lu,\"csv\":\"%s\"}", type, (unsigned long)index, csv);
 }
+static float lux_max = NAN;                      // brightest reading of the minute
 static void end_minute(uint64_t now) {
     collect(); minute_t m = {.sequence = ++sequence, .interval_ms = now - minute_start, .uptime_ms = now, .epoch = clock_set ? (now + epoch_offset_ms) / 1000 : 0,
         .physics = !dirty && !minute_counts.overflow && now - minute_start < MINUTE_MS + 1000, .env_ok = env.env_ok, .hv_settled = bias.state == BIAS_ON, .overflow = minute_counts.overflow, .hv = bias.meas,
-        .pressure_pa = env.pressure_pa, .air_c = env.air_c, .humidity = env.humidity, .tilt_deg = env.tilt_deg, .bias_warn = plan.warn};
+        .pressure_pa = env.pressure_pa, .air_c = env.air_c, .humidity = env.humidity, .tilt_deg = env.tilt_deg, .lux = lux_max, .baro = env.baro, .bias_warn = plan.warn}; lux_max = NAN; count_widths(m.width_ns);
     memcpy(m.pattern, minute_counts.pattern, sizeof m.pattern); memcpy(m.edges, minute_counts.edges, sizeof m.edges); derive(m.pattern, m.count);
     for (int i = 0; i < NCH; i++) m.tile_c[i] = tile_c[i], m.thr_pe[i] = thr_pe_now[i], m.drop[i] = plan.drop[i];
     last = m; totals_add(&totals, &m); minute_counts = (counts_t){0}; minute_start = now; dirty = bias.state != BIAS_ON || mode != RUN;
@@ -79,12 +77,13 @@ static void end_minute(uint64_t now) {
     row("minute", at, totals.boot_id, &m); packet_line();
 }
 
+static uint64_t lit_ms;                         // the status light must not be mistaken for an open case
 static void service(void) {                     // everything that must go on, also during a scan
     static uint64_t t100, t1000; static bool wet; uint64_t now = ms(); watchdog_update(); usb_task();
-    if (now - t100 >= 100) { every_100ms(t100 ? now - t100 : 100); t100 = now; if (wet && now - t1000 >= 100) { sensors_read(&env); wet = false; if (mode == RUN) live(); } }
+    if (now - t100 >= 100) { every_100ms(t100 ? now - t100 : 100); t100 = now; if (wet && now - t1000 >= 160) { float lux = env.lux; sensors_read(&env); if (now - lit_ms < 350) env.lux = lux; if (env.lux > lux_max || lux_max != lux_max) lux_max = env.lux; wet = false; if (mode == RUN) live(); } }
     if (now - t1000 >= 1000) { t1000 = now; collect(); sensors_start(); wet = true; }
     if (now - minute_start >= MINUTE_MS) end_minute(now);
-    uint32_t p = now % 2000; bool lit = bias.state == BIAS_ON ? p < 30 : bias.state == BIAS_FAULT ? p % 250 < 125 : bias.state == BIAS_OFF ? p < 30 || (p > 200 && p < 230) : p % 1000 < 500; gpio_put(PIN_LED, !lit);
+    uint32_t p = now % 2000; bool lit = bias.state == BIAS_ON ? p < 30 : bias.state == BIAS_FAULT ? p % 250 < 125 : bias.state == BIAS_OFF ? p < 30 || (p > 200 && p < 230) : p % 1000 < 500; gpio_put(PIN_LED, !lit); if (lit) lit_ms = now;
     if (header && usb_room() > 1200) { header = false; char h[sizeof(int) * 200]; size_t n = strlen(CSV_HEADER); if (n < sizeof h) { memcpy(h, CSV_HEADER, n); h[n - 1] = 0; say("{\"type\":\"header\",\"csv\":\"%s\"}", h); } }
     for (; !header && read_at < read_end && usb_room() > 1200; read_at++) {
         minute_t m; uint32_t idx; uint64_t boot;

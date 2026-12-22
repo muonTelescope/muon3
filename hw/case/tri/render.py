@@ -32,13 +32,23 @@ def shoot(sc, name, tgt, az, el, dist, lens=60, res=(2000, 1300), ortho=None):  
     cam.data.lens = lens; cam.data.clip_start = .002
     if ortho: cam.data.type = "ORTHO"; cam.data.ortho_scale = ortho
     sc.render.resolution_x, sc.render.resolution_y = (int(v * SCALE) for v in res); sc.render.filepath = f"{OUT}/tri_{name}.png"; bpy.ops.render.render(write_still=True); print("wrote", sc.render.filepath)
+def ink(side):          # glossy black solder mask; the copper under it shows as a 35 um step and a slightly lighter tone, tented vias as dimples (relief.png from the board's own artwork)
+    x = mat("mask" + side, (.006, .006, .007), .27, 0, 1, .25); N = x.node_tree; L_ = N.links.new; q = N.nodes["Principled BSDF"]; f = os.path.join(os.path.dirname(GLB), f"relief_{side}.png")
+    if not os.path.exists(f): return x
+    g = N.nodes.new("ShaderNodeTexCoord"); mp = N.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / (W * mm), 1 / (H * mm), 1); mp.inputs["Location"].default_value = (0, 1, 0); t = N.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(f); t.image.colorspace_settings.name = "Non-Color"; t.interpolation = "Cubic"; t.extension = "EXTEND"
+    L_(g.outputs["Object"], mp.inputs["Vector"]); L_(mp.outputs["Vector"], t.inputs["Vector"]); r = N.nodes.new("ShaderNodeMix"); r.data_type = "RGBA"; r.inputs[6].default_value = (.0045, .0045, .005, 1); r.inputs[7].default_value = (.019, .016, .013, 1); L_(t.outputs["Color"], r.inputs[0]); L_(r.outputs[2], q.inputs["Base Color"])
+    b = N.nodes.new("ShaderNodeBump"); b.inputs["Distance"].default_value = .035 * mm; b.inputs["Strength"].default_value = 1; L_(t.outputs["Color"], b.inputs["Height"]); L_(b.outputs["Normal"], q.inputs["Normal"]); return x
+def solder():           # lead-free solder finish: bright tin, slightly uneven
+    x = mat("tin", (.80, .81, .82), .30, 1); N = x.node_tree; n = N.nodes.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1500; g = N.nodes.new("ShaderNodeTexCoord"); b = N.nodes.new("ShaderNodeBump"); b.inputs["Distance"].default_value = .02 * mm; b.inputs["Strength"].default_value = .35
+    N.links.new(g.outputs["Object"], n.inputs["Vector"]); N.links.new(n.outputs[0], b.inputs["Height"]); N.links.new(b.outputs["Normal"], N.nodes["Principled BSDF"].inputs["Normal"]); return x
 def board(place=None):
     old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=GLB); new = [o for o in bpy.data.objects if o not in old]
-    MK = dict(mask=mat("mask", (.006, .10, .035), .34, 0, .94, .3), silk=mat("silk", (.92, .92, .88), .55), copper=mat("cu", (.95, .55, .35), .28, 1), pad=mat("enig", (.86, .87, .88), .25, 1), via=None, body=mat("fr4", (.62, .55, .30), .6)); MK["via"] = MK["pad"]
+    MK = dict(mask=None, silk=mat("silk", (.88, .88, .85), .6), copper=mat("cu", (.95, .55, .35), .28, 1), pad=solder(), via=mat("viacu", (.95, .55, .35), .3, 1), body=mat("fr4", (.47, .43, .24), .7))
     for o in new:
         if o.type != "MESH": continue
         n = (o.data.name + " " + o.name).lower()
         if n.startswith(("muon3", "station")):
+            if "soldermask" in n: o.data.materials.clear(); o.data.materials.append(ink("F" if max(v.co.z for v in o.data.vertices) > .001 else "B")); continue
             k = "mask" if "soldermask" in n else "silk" if "silk" in n else "copper" if "copper" in n else "pad" if "_pad" in n else "via" if "_via" in n else "body"; o.data.materials.clear(); o.data.materials.append(MK[k])
         else:
             for s in o.material_slots:
@@ -110,4 +120,6 @@ if __name__ == "__main__":
         else:
             sc = reset(); board(); c = (W / 2 * mm, -H / 2 * mm, .001); studio(sc, c, .17, -.004)
             if v == "board": shoot(sc, "board", c, 205, 38, .19, 58)
+            elif v == "boardback": place_b = Matrix.Rotation(math.pi, 4, "Y"); [setattr(o, "matrix_world", place_b @ o.matrix_world) for o in bpy.data.objects if o.parent is None and o.type in ("MESH", "EMPTY") and o.name != "floor" and "Plane" not in o.name]; shoot(sc, "board_back", (-W / 2 * mm, -H / 2 * mm, .001), 205, 42, .19, 58)
+            elif v == "macro": shoot(sc, "macro", (30 * mm, -27 * mm, .001), 205, 32, .085, 58)
             else: shoot(sc, "board_top", c, 0, 90, .4, res=(2000, 1300), ortho=(W + 4.5) * mm)

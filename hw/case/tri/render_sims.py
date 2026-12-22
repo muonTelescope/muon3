@@ -45,7 +45,7 @@ def photons():
     x, y, z = d["sipm_at"]; bpy.ops.mesh.primitive_cube_add(size=1, location=(x * mm, y * mm, z * mm)); o = bpy.context.object; o.scale = (3 * mm, 1.5 * mm, 3 * mm); o.data.materials.append(glow("sp", (1, .9, .5), 2))
     c = (.060, .098, 0); dark(sc, c, .3, -.05, .08, 1.3); shoot(sc, "sim_photons", (.062, .100, -.004), 58, 38, .42, 60)
 def heat(k="worst"):
-    sc = reset(); new = board(); tex(bpy.data.materials["mask"], f"{D}/heat_{k}.png", W, H, 0, 0, .55); bpy.data.materials["mask"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 1; c = (W / 2 * mm, -H / 2 * mm, .001); studio(sc, c, .17, -.004); sc.world.node_tree.nodes["Background"].inputs[1].default_value = .18
+    sc = reset(); new = board(); tex(bpy.data.materials["maskF"], f"{D}/heat_{k}.png", W, H, 0, 0, .55); bpy.data.materials["maskF"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 1; c = (W / 2 * mm, -H / 2 * mm, .001); studio(sc, c, .17, -.004); sc.world.node_tree.nodes["Background"].inputs[1].default_value = .18
     for o in sc.objects:
         if o.type == "LIGHT": o.data.energy *= .45
     shoot(sc, "sim_heat_" + k, c, 205, 42, .19, 58)

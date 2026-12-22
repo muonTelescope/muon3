@@ -627,6 +627,25 @@ Regenerate: `python3 hw/case/wright/tile_data.py 7 10 9 4 5 && node tools/classc
 
 ---
 
+## Rev E: modular boards and lamp enclosures (September and October 2026)
+
+An alternative that was never reviewed, built or tested. Its code is not in `master`; the tag `archive/rev-e-modular` keeps all of it.
+
+| Modular station | Lantern, day | Lantern, night |
+|---|---|---|
+| ![Modular Rev E station](rev_e/modular.jpg) | ![Lantern enclosure by day](rev_e/lantern_day.jpg) | ![Lantern enclosure at night](rev_e/lantern_night.jpg) |
+
+| Flowerpot | Table lamp |
+|---|---|
+| ![Flowerpot enclosure](rev_e/flowerpot.jpg) | ![Table lamp enclosure](rev_e/table_lamp.jpg) |
+
+- **Electronics:** one 60 × 45 mm board on each of four tiles, and a 100 × 80 mm controller with an ESP32-S3 and an iCE40UP5K FPGA. The bias supply's power budget was still unsolved.
+- **FPGA design:** time-stamps every pulse in 10 ns bins, measures its length, finds coincidences in a 100 ns window and counts every lost event. It has simulation tests.
+  It is the best starting point if a station ever needs single-pulse records rather than counts. The current firmware's pulse-length logging does part of this job.
+- **Firmware:** an ESP32-S3 prototype that was never compiled and keeps the bias off.
+- **Frame:** snap-fit printed parts with no screws. The current extrusion frame replaced it.
+- **Enclosures:** lantern, flowerpot and table lamp shapes for homes and public places. Concepts only, not print-tested.
+
 ## 11. Design notes, open questions, repository map
 
 ### Design notes

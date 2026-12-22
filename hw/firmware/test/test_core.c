@@ -44,13 +44,14 @@ int main(int argc, char **argv) {
     }
 
     // ---- counts, packet, table row, flash record
-    minute_t m = {.sequence = 4000000000u, .interval_ms = 60000, .uptime_ms = 120000, .epoch = 1798000000, .physics = true, .env_ok = true, .hv_settled = true, .hv = 69.5f, .tile_c = {21.5f, NAN, -3.25f}, .thr_pe = {10, 10, 10}, .drop = {1.5f, 0, 3.5f}, .pressure_pa = 98286, .air_c = -12.345f, .humidity = 40.5f, .tilt_deg = 1.2f};
+    minute_t m = {.sequence = 4000000000u, .interval_ms = 60000, .uptime_ms = 120000, .epoch = 1798000000, .physics = true, .env_ok = true, .hv_settled = true, .hv = 69.5f, .tile_c = {21.5f, NAN, -3.25f}, .thr_pe = {10, 10, 10}, .drop = {1.5f, 0, 3.5f}, .pressure_pa = 98286, .air_c = -12.345f, .humidity = 40.5f, .tilt_deg = 1.2f, .lux = 0.25f, .width_ns = {412, NAN, 388}, .baro = BARO_BMP581};
     for (int i = 0; i < 8; i++) m.pattern[i] = 100 + i; for (int i = 0; i < 3; i++) m.edges[i] = 70000 + i;
     derive(m.pattern, m.count); OK(m.count[C01] == 103 + 107 && m.count[C02] == 105 + 107 && m.count[C12] == 106 + 107 && m.count[C012] == 107 && m.count[S0] == 101 + 103 + 105 + 107);
     totals_t t = {.boot_id = 0xFEDCBA9876543210ull, .device_id = {1, 2, 3, 4, 5, 6}}; totals_add(&t, &m); totals_add(&t, &m); m.physics = false; totals_add(&t, &m); m.physics = true; OK(t.total[C01] == 420 && t.exposure_ms == 120000);
     uint8_t pk[PACKET_SIZE]; live_t w = {.flags = 127, .hv = 70, .status = 7, .uptime_ms = 120010}; packet_encode(pk, &t, &m, &w); if (argc > 1) { FILE *f = fopen(argv[1], "wb"); fwrite(pk, 1, sizeof pk, f); fclose(f); }
     uint8_t r[REC_SIZE]; uint32_t idx; uint64_t boot; minute_t q; rec_pack(r, 77, t.boot_id, &m); OK(rec_unpack(r, &idx, &boot, &q) && idx == 77 && boot == t.boot_id && q.sequence == m.sequence && q.epoch == m.epoch && !memcmp(q.count, m.count, sizeof m.count) && !memcmp(q.edges, m.edges, sizeof m.edges));
-    NEAR(q.hv, 69.5, .01); OK(isnan(q.tile_c[1])); NEAR(q.tile_c[2], -3.25, .01); NEAR(q.pressure_pa, 98286, .1); NEAR(q.air_c, -12.345, .01);
+    NEAR(q.hv, 69.5, .01); OK(isnan(q.tile_c[1])); NEAR(q.tile_c[2], -3.25, .01); NEAR(q.pressure_pa, 98286, .1); NEAR(q.air_c, -12.345, .01); NEAR(q.lux, .25, 1e-6); NEAR(q.width_ns[0], 412, 1); OK(isnan(q.width_ns[1])); OK(q.baro == BARO_BMP581);
+    uint16_t wh[WIDTH_BINS] = {0}; OK(isnan(width_median(wh))); for (int i = 0; i < 100; i++) wh[10 + i % 11]++; NEAR(width_median(wh), 15.5 * 16, 9); wh[255] = 40; NEAR(width_median(wh), 17.7 * 16, 9);
     char a[700], b2[700]; int la = csv_row(a, sizeof a, t.device_id, boot, &m, "lab"), lb = csv_row(b2, sizeof b2, t.device_id, boot, &q, "lab"); OK(la > 0 && lb > 0); int ca = 0, ch = 0; for (char *s = a; *s; s++) ca += *s == ','; for (const char *s = CSV_HEADER; *s; s++) ch += *s == ','; OK(ca == ch); printf("%d columns; row: %s", ca + 1, b2);
     for (int i = 0; i < 128; i++) { r[i] ^= 1; OK(!rec_unpack(r, &idx, NULL, NULL)); r[i] ^= 1; }
     char iso[24]; iso_utc(iso, sizeof iso, 1798000000); OK(!strcmp(iso, "2026-12-23T04:26:40Z")); iso_utc(iso, sizeof iso, 1709208000); OK(!strcmp(iso, "2024-02-29T12:00:00Z"));

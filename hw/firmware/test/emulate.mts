@@ -1,6 +1,6 @@
 // Runs the compiled image (built with -DTEST_FAST=ON: 3 s minutes) in the rp2040js emulator with a model of the station board around it.
 //   test/emulate.sh path/to/rp2040js build/muon3.uf2 [basic|scan]
-// The board model: bias supply with 50 ms lag, thermistors, comparators, test pulse, BMP581 + AHT20 + LIS2DW12, W25Q128 flash that must be erased before it is written.
+// The board model: bias supply with 50 ms lag, thermistors, comparators, test pulse, HP203B + SHT40 + LIS2DW12TR-MS + LTR-308 (and a BMP581 plugged in later), W25Q128 flash that must be erased before it is written.
 import { readFileSync } from "node:fs";
 import { Simulator } from "rp2040js/src/simulator.ts";
 import { USBCDC } from "rp2040js/src/usb/cdc.ts";
@@ -32,21 +32,25 @@ class Board {
   trim(i: number) { const c = this.mcu.pwm.channels, d = [c[5].cc & 0xffff, c[5].cc >>> 16, c[6].cc >>> 16][i] / 6400; return Math.max(0, 3.3 * d - .62) / 22 * 47; }
   after(ns: number, f: () => void) { this.sim.clock.createAlarm(f).schedule(ns); }
   every(ns: number, f: () => void) { const a = this.sim.clock.createAlarm(() => { f(); a.schedule(ns); }); a.schedule(ns); }
-  hit(i: number, delay: number, width = 200) { const g = this.mcu.gpio[[23, 21, 25][i]]; this.after(delay, () => { this.pioSync(); g.setInputValue(true); this.after(width, () => { this.pioSync(); g.setInputValue(false); }); }); }
+  hit(i: number, delay: number, width = 200) { const g = this.mcu.gpio[[23, 21, 25][i]]; this.after(delay, () => { this.pioSync(); g.setInputValue(true); this.quiet = false; this.after(width, () => { this.pioSync(); g.setInputValue(false); this.quiet = false; }); }); }
   muon(p: number) { this.fired[p]++; for (let i = 0; i < 3; i++) if (p >> i & 1) this.hit(i, 1 + rnd() * 40, 100 + rnd() * 400); }
   // The emulator advances its PIO from a wall-clock timer and does not hold the delays of an instruction, it only adds them up. Here every state
   // machine runs in step with the simulated time (8 ns clocks) and gets its next instruction when the delay of the last one is over;
   // the time in which all gates wait for a hit and the judge polls three low gates is skipped.
   pioIdle() { const p = this.mcu.pio[0], [a, b, c, j] = p.machines; return a.waiting && b.waiting && c.waiting && a.pc === this.gatePc && b.pc === this.gatePc && c.pc === this.gatePc && !(p.pinValues & 0x1C0) && j.pc >= this.judgePc && j.pc < this.judgePc + 4 && j.x === 0; }
-  gatePc = 27; judgePc = 17; pt = 0; due = [0, 0, 0, 0];
+  widthIdle() { return this.mcu.pio[1].machines.slice(0, 3).every((m: any) => !m.enabled || m.waiting && !this.high(m)); }
+  high(m: any) { return [23, 21, 25].some(g => this.mcu.gpio[g].inputValue); }
+  quiet = false;                               // once everything waits, only a hit line can wake it: no need to look again before that
+  idle() { return this.quiet || (this.quiet = this.mcu.pio[0].machines[3].enabled && this.pioIdle() && this.widthIdle()); }
+  gatePc = 27; judgePc = 17; pt = 0; due = [0, 0, 0, 0]; due1 = [0, 0, 0, 0];
   pioSync() {                                  // up to now; also called right before a hit line changes, so hits are not rounded to whole processor instructions
-    const p = this.mcu.pio[0], to = Math.floor((this.sim.clock as any).nanos / 8); let n = to - this.pt; if (!p.machines[3].enabled || this.pioIdle()) { this.pt = to; return; }
-    for (; n > 0; n--) { this.pt++; p.machines.forEach((m: any, i: number) => { if (this.pt >= this.due[i]) { const c = m.cycles; m.step(); this.due[i] = this.pt + Math.max(1, m.cycles - c); } }); p.checkChangedPins(); }
+    const p = this.mcu.pio[0], to = Math.floor((this.sim.clock as any).nanos / 8); let n = to - this.pt; const q = this.mcu.pio[1]; if (!p.machines[3].enabled || this.idle()) { this.pt = to; return; }
+    for (; n > 0; n--) { this.pt++; p.machines.forEach((m: any, i: number) => { if (this.pt >= this.due[i]) { const c = m.cycles; m.step(); this.due[i] = this.pt + Math.max(1, m.cycles - c); } }); p.checkChangedPins(); q.machines.forEach((m: any, i: number) => { if (m.enabled && this.pt >= this.due1[i]) { const c = m.cycles; m.step(); this.due1[i] = this.pt + Math.max(1, m.cycles - c); } }); }
   }
   run(ms: number, until?: () => boolean) {
-    const mcu = this.mcu, clock: any = this.sim.clock, end = clock.nanos + ms * 1e6, pio = mcu.pio[0]; let n = 0; pio.run = () => {};
+    const mcu = this.mcu, clock: any = this.sim.clock, end = clock.nanos + ms * 1e6, pio = mcu.pio[0]; let n = 0; pio.run = () => {}; mcu.pio[1].run = () => {};
     while (clock.nanos < end) {
-      const busy = pio.machines[3].enabled && !this.pioIdle();
+      const busy = pio.machines[3].enabled && !this.idle();
       clock.tick(mcu.core.waiting ? busy ? 8 : Math.min(clock.nanosToNextAlarm, end - clock.nanos + 1) : mcu.core.executeInstruction() * 8);
       this.pioSync();
       if (until && ++n % 4096 === 0 && until()) return true;
@@ -74,14 +78,21 @@ class Board {
       const n = cmd.push(v & 255) - 1, c = cmd[0]; rx.push(n === 0 ? 0xFF : c === 0x9F ? [0xEF, 0x40, 0x18][n - 1] ?? 0 : c === 0x4B ? id[n - 5] ?? 0 : c === 5 ? (wel ? 2 : 0) : c === 0x35 ? 2 : 0xFF);
     };
   }
-  i2c() {
-    const bus = this.mcu.i2c[1], le = (v: number, n: number) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), h = Math.round(.42 * 2 ** 20), a = [0x18, h >> 12, h >> 4 & 255, (h & 15) << 4 | 5, 0, 0];
-    const reg: Record<number, number[]> = { 0x46: Array(128).fill(0), 0x18: Array(128).fill(0) }; let dev = 0, ptr = -1;
-    reg[0x46][1] = 0x50; [...le(24.5 * 65536, 3), ...le(98286 * 64, 3)].forEach((v, i) => reg[0x46][0x1D + i] = v); reg[0x18][0x0F] = 0x44; [0, 0, ...le(1428, 2), ...le(16322, 2)].forEach((v, i) => reg[0x18][0x28 + i] = v);
-    this.regs = reg; bus.onConnect = (ad: number) => { dev = ad; ptr = -1 - (ad === 0x38 ? 0 : 0); k = 0; bus.completeConnect(ad === 0x38 || ad in reg); }; let k = 0, p = 0;
-    bus.onWriteByte = (v: number) => { if (dev !== 0x38) { if (k++ === 0) p = v; else reg[dev][p++] = v; } bus.completeWrite(true); };
-    bus.onReadByte = () => bus.completeRead(dev === 0x38 ? [...a, crc8(a)][k++] ?? 0 : reg[dev][p++]);
+  i2c() {                                      // registers for those that have them; the HP203B and SHT40 answer the last command
+    const bus = this.mcu.i2c[1], le = (v: number, n: number) => Array.from({ length: n }, (_, i) => Math.floor(v / 256 ** i) & 255), be = (v: number, n: number) => le(v, n).reverse(), sum = (v: number) => [...be(v, 2), crc8(be(v, 2))];
+    const reg: Record<number, number[]> = { 0x46: Array(128).fill(0), 0x19: Array(128).fill(0), 0x53: Array(64).fill(0) }; let dev = 0, k = 0, p = 0; const out: Record<number, number[]> = { 0x76: [], 0x44: [] };
+    reg[0x46][1] = 0x50; [...le(25.5 * 65536, 3), ...le(98186 * 64, 3)].forEach((v, i) => reg[0x46][0x1D + i] = v);
+    reg[0x19][0x0F] = 0x11; [...le(0, 2), ...le(1428, 2), ...le(16322, 2)].forEach((v, i) => reg[0x19][0x28 + i] = v); reg[0x53][6] = 0xB1; le(75, 3).forEach((v, i) => reg[0x53][0x0D + i] = v);
+    this.regs = reg; bus.onConnect = (ad: number) => { if (process.env.I2C) console.log("i2c", ad.toString(16), ((this.sim.clock as any).nanos / 1e6).toFixed(1)); dev = ad; k = 0; bus.completeConnect(ad === 0x76 || ad === 0x44 || ad in reg && (ad !== 0x46 || this.external)); };
+    bus.onWriteByte = (v: number) => { if (process.env.I2C) console.log("  w", v.toString(16));
+      if (dev === 0x76) { this.baroCmds.push(v); if (v === 0x40) this.baroAt = (this.sim.clock as any).nanos; if (v === 0x10) out[dev] = (this.sim.clock as any).nanos - this.baroAt >= 131.1e6 ? [...be(2450, 3), ...be(98286, 3)] : Array(6).fill(0); }
+      else if (dev === 0x44) { if (v === 0xFD) out[dev] = [...sum(Math.round((24.1 + 45) / 175 * 65535)), ...sum(Math.round((42 + 6) / 125 * 65535))]; }
+      else if (k++ === 0) p = dev === 0x19 ? v & 127 : v; else reg[dev][p++] = v;
+      bus.completeWrite(true);
+    };
+    bus.onReadByte = () => bus.completeRead(dev === 0x76 || dev === 0x44 ? out[dev][k++] ?? 0 : reg[dev][p++]);
   }
+  external = false; baroCmds: number[] = []; baroAt = 0;
   regs: any;
 }
 
@@ -100,8 +111,11 @@ if (part === "basic") {
   const ring = b.mcu.dma.channels.map((c: any) => c.writeAddr).find((x: number) => x >= 0x20000000 && x < 0x20042000) & ~16383, ch = b.mcu.dma.channels.findIndex((c: any) => (c.writeAddr & ~16383) === ring);
   const together = (d: number) => { let n = 0; for (let k = 0; k < 40; k++) { const at = b.mcu.dma.channels[ch].writeAddr, t = 1000 + rnd() * 100; b.hit(0, t); b.hit(1, t + d); b.run(.003); if ((b.mcu.readUint32(at) & 7) === 3) n++; } return n; };
   near(together(90), 40, 0, "pairs 90 ns apart that count as coincidences, of 40"); near(together(150), 0, 0, "pairs 150 ns apart that do, of 40");
-  console.log("  " + rows[1].join(",")); ok(rows.every(r => r[12] === "1"), "minutes count as physics"); near(+rows[1][17], 24.5, .01, "air temperature"); near(+rows[1][18], 982.86, .01, "pressure"); near(+rows[1][23 + 1], 42, .1, "humidity"); near(+rows[1][25], 5, .1, "tilt"); near(+rows[1][30], 21, .2, "tile 0 temperature");
-  ok(b.regs[0x46][0x37] === 0xF1 && b.regs[0x46][0x36] === 0x7B && b.regs[0x18][0x20] === 0x21, "sensors configured");
+  console.log("  " + rows[1].join(",")); ok(rows.every(r => r[12] === "1"), "minutes count as physics"); near(+rows[1][17], 24.1, .01, "air temperature"); near(+rows[1][18], 982.86, .01, "pressure"); near(+rows[1][23 + 1], 42, .1, "humidity"); near(+rows[1][25], 5, .1, "tilt"); near(+rows[1][30], 21, .2, "tile 0 temperature");
+  ok(b.regs[0x19][0x20] === 0x17 && b.regs[0x19][0x23] === 0x80 && b.regs[0x53][0] === 2 && b.regs[0x53][5] === 4 && s.sensors === 15, "four sensors found and configured");
+  near(+rows[1][52], 2.5, .01, "light, lux"); ok(rows[1][53] === "HP203B", "barometer named in the record"); for (let i = 0; i < 3; i++) near(+rows[1][49 + i], 300, 60, `median pulse width of tile ${i}, ns (sent: 100 to 500)`);
+  b.external = true; for (let i = 0; i < 2; i++) { const n = b.lines.length; b.run(4000, () => b.lines.slice(n).some(l => l.type === "minute")); }      // plugged into the I2C port while running
+  { const r = b.lines.filter(l => l.type === "minute").pop().csv.split(","); ok(r[53] === "BMP581", `external barometer found and preferred (${r[53]})`); near(+r[18], 981.86, .01, "its pressure"); }
   b.send({ id: 9, op: "pulse" }); const pr = await b.async("pulse_result", 6000); console.log("  " + JSON.stringify(pr)); pr.height_mv?.forEach((h: number, i: number) => near(h, b.pulseMv[i], 1, `test pulse height ${i}, mV`)); near(pr.triples, 100, 0, "threefold coincidences from 100 test pulses");
   const L = b.ask({ op: "log" }); ok(L.next >= 3 && L.capacity === (3840 - 2) * 32, `log holds ${L.next} of ${L.capacity} records`); const k = b.lines.length; b.send({ op: "read" }); b.run(1500, () => b.lines.slice(k).some(l => l.type === "end")); const got = b.lines.slice(k).filter(l => l.type === "row"); ok(got.length >= L.next && got.every((r, i) => r.index === i && r.csv), "all rows read back over USB");
   const live = new Map(b.lines.filter(l => l.type === "minute").map(l => [l.csv.split(",")[21] + l.csv.split(",")[9], l.csv])); ok(got.filter(r => live.get(r.csv.split(",")[21] + r.csv.split(",")[9]) === r.csv).length >= L.next, "rows equal the live ones");

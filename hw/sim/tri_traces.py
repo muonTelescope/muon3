@@ -6,7 +6,7 @@ os.environ["BOARD"] = "tri"; import bench_traces as S
 B, DX = S.B, 0.2; NX, NY = round(B["w"] / DX), round(B["h"] / DX); X, Y = np.meshgrid((np.arange(NX) + .5) * DX, (np.arange(NY) + .5) * DX); RS = [4.9e-4, 9.8e-4, 9.8e-4, 4.9e-4]
 # source part, then peak amps by reference [datasheet typ/max; RP2040 100 mA, flash 25 mA, phone at its 1.5 A offer and at the 2.2 A limit]
 U = lambda *l: [p["ref"] for p in B["parts"] if p["lcsc"] in l]
-def loads(phone): return {"5V": ("J1", {"U6": phone, "U2": .22, "U3": .02, "U10": .14}), "PHONE_5V": ("U6", {"J9": phone}), "3V3": ("U2", {"U1": .10, "U4": .025, "U7": .001, "U8": .001, "U9": .001}),
+def loads(phone): return {"5V": ("J1", {"U6": phone, "U2": .22, "U3": .02, "F1": .14}), "PHONE_5V": ("U6", {"J9": phone}), "3V3": ("U2", {"U1": .10, "U4": .025, "U7": .001, "U8": .001, "U9": .001}),
     "3V3A": ("U3", {**{r: .0028 for r in U("C157721")}, **{r: .0011 for r in U("C20613263")}, "U1": .001, "U11": .0003})}
 def inside(poly, x=X, y=Y):
     P = np.asarray(poly); m = np.zeros(x.shape, bool); a = P[-1]

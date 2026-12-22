@@ -9,6 +9,7 @@
 #include "hardware/pwm.h"
 #include "hardware/sync.h"
 #include "pico/time.h"
+#include <string.h>
 
 #define RING 4096u
 static uint32_t ring[RING] __attribute__((aligned(RING * 4)));
@@ -20,6 +21,7 @@ static uint16_t last_pwm[NCH];
 static uint32_t edges_total[NCH], edges_taken[NCH];
 static counts_t acc;
 static repeating_timer_t timer;
+static uint16_t widths[NCH][WIDTH_BINS];
 
 static bool drain(repeating_timer_t *t) {
     (void)t;
@@ -27,7 +29,11 @@ static bool drain(repeating_timer_t *t) {
     uint32_t left = dma_hw->ch[data_ch].transfer_count;
     if (last_left - left >= RING && left < last_left) acc.overflow = true;      // the ring was lapped. (left > last_left: count reloaded, once per 4e9 events)
     last_left = left;
-    for (; tail != head; tail = (tail + 1) % RING) acc.pattern[ring[tail] & 7]++;
+    uint events = 0, p = 0, w[NCH], seen = 0; bool one = true;
+    for (; tail != head; tail = (tail + 1) % RING) { p = ring[tail] & 7; acc.pattern[p]++; events++; }
+    // A width belongs to a coincidence if this 2 ms slice holds one event and exactly its tiles delivered one width each. At 100 pulses/s that keeps most of them
+    for (int i = 0; i < NCH; i++) for (int k = 0; !pio_sm_is_rx_fifo_empty(pio1, i); k++) { w[i] = pio_sm_get(pio1, i); seen |= 1u << i; if (k) one = false; }
+    if (events == 1 && one && seen == p && (p & (p - 1))) for (int i = 0; i < NCH; i++) if (p >> i & 1) { uint16_t *h = &widths[i][w[i] < WIDTH_BINS ? w[i] : WIDTH_BINS - 1]; if (*h < 65535) ++*h; }
     for (int i = 0; i < NCH; i++) { uint16_t c = pwm_get_counter(slice[i]); edges_total[i] += (uint16_t)(c - last_pwm[i]); last_pwm[i] = c; }
     return true;
 }
@@ -35,6 +41,10 @@ void count_take(counts_t *c) {
     uint32_t s = save_and_disable_interrupts(); drain(NULL); *c = acc; acc = (counts_t){0};
     for (int i = 0; i < NCH; i++) c->edges[i] = edges_total[i] - edges_taken[i], edges_taken[i] = edges_total[i];
     restore_interrupts(s);
+}
+void count_widths(float ns[NCH]) {
+    static uint16_t h[NCH][WIDTH_BINS]; uint32_t s = save_and_disable_interrupts(); memcpy(h, widths, sizeof h); memset(widths, 0, sizeof widths); restore_interrupts(s);
+    for (int i = 0; i < NCH; i++) ns[i] = width_median(h[i]);
 }
 uint32_t count_edges(int ch) { uint32_t s = save_and_disable_interrupts(); drain(NULL); uint32_t v = edges_total[ch]; restore_interrupts(s); return v; }
 
@@ -58,6 +68,8 @@ void count_init(void) {
     channel_config_set_ring(&dc, true, 14); channel_config_set_dreq(&dc, pio_get_dreq(pio, 3, false)); channel_config_set_chain_to(&dc, ctrl_ch);
     _Static_assert(sizeof ring == 1u << 14, "ring size");
     dma_channel_configure(data_ch, &dc, ring, &pio->rxf[3], FOREVER, true);
-    pio_set_sm_mask_enabled(pio, 15, true);
+    uint wo = pio_add_program(pio1, &width_program);
+    for (uint i = 0; i < NCH; i++) { pio_sm_config q = width_program_get_default_config(wo); sm_config_set_in_pins(&q, HIT[i]); sm_config_set_jmp_pin(&q, HIT[i]); sm_config_set_fifo_join(&q, PIO_FIFO_JOIN_RX); pio_sm_init(pio1, i, wo, &q); }
+    pio_set_sm_mask_enabled(pio1, 7, true); pio_set_sm_mask_enabled(pio, 15, true);
     add_repeating_timer_ms(-2, drain, NULL, &timer);
 }

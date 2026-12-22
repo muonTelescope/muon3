@@ -10,7 +10,7 @@
     "bench:sim": "python3 sim/bench_traces.py && python3 sim/bench_afe.py && python3 sim/bench_thermal.py",
     "tri": "kicad/route.sh && ${KICAD_PYTHON:-/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3} kicad/export.py",
     "tri:panel": "cd kicad && ${KICAD_PYTHON:-/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3} panel.py",
-    "tri:sim": "python3 sim/tri_traces.py && python3 sim/tri_afe.py && python3 sim/tri_dark.py && python3 sim/tri_bias.py && python3 sim/tri_limit.py && python3 sim/tri_trim.py && python3 sim/tri_thermal2d.py && python3 sim/tri_figures.py plots",
+    "tri:sim": "python3 sim/tri_traces.py && python3 sim/tri_afe.py && python3 sim/tri_dark.py && python3 sim/tri_bias.py && python3 sim/tri_fuse.py && python3 sim/tri_limit.py && python3 sim/tri_trim.py && python3 sim/tri_thermal2d.py && python3 sim/tri_figures.py plots",
     "tri:case": "python3 case/tri/model.py",
     "tri:cost": "PROTO=5 LINES=1 bun tools/cost.ts",
     "tri:drc": "cd kicad/station && kicad-cli sch erc --severity-error --exit-code-violations -o /dev/null station.kicad_sch && kicad-cli pcb drc --refill-zones --schematic-parity --severity-error --exit-code-violations -o /dev/null station.kicad_pcb"

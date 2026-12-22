@@ -51,6 +51,10 @@ The bias stays off until all three operating voltages are entered. After that it
   does not lose any. Each tile's own pulses are counted separately.
 - **Bias.** The shared supply follows the tile that needs the most voltage, and the trims lower the other two. The target moves by 60 mV per °C with each
   tile's thermometer. If the measured voltage is too high, too low or missing, the bias switches off and is retried 3 times, 5 minutes apart.
+- **Pulse widths.** For events that hit two or three tiles, the median time over threshold of each tile is stored every minute. A slow fall means that tile gives
+  less light, or its threshold has shifted.
+- **Light.** The brightest reading of each minute is stored. The light sensor is skipped while the status light is on.
+- **Pressure.** The HP203B on the board is used, unless a BMP581 is plugged into the I²C port. The last CSV column names the sensor that was used.
 - **Storage.** The 16 MB flash chip holds 122,816 one-minute records, about 12 weeks. Then the oldest are overwritten. Every record has a checksum, and a
   power cut can only cost the minute being written.
 - **Phone.** When a phone is plugged in, the board supplies 5 V, asks for Android accessory mode and sends the same messages as to a computer. The Android app does not
@@ -69,8 +73,13 @@ One JSON object per line, in both directions. An optional `id` in a command come
 | `hv` | `on`: 1 or 0 |
 | `scan` | `from`, `to`, `step`, `save`. All optional |
 
-The station sends `live`, `minute`, `event`, `reply`, `packet`, `scan`, `scan_result`, `pulse_result`, and `header`, `row`, `end` for stored records. CSV rows have 49
+The station sends `live`, `minute`, `event`, `reply`, `packet`, `scan`, `scan_result`, `pulse_result`, and `header`, `row`, `end` for stored records. CSV rows have 54
 columns. The first 19 are the columns of the existing [iOS app](https://github.com/muonTelescope/gLowCost-iOs), and `packet` is that app's version 4 data packet.
+
+### Coincidence window
+
+Hits up to 104 ns apart always count as one event, and hits more than about 140 ns apart never do. To change it, edit the wait marked in [coinc.pio](coinc.pio)
+and rebuild; each step is 8 ns. A shorter window lets through fewer accidental pairs, but too short a window loses real muons. Tune it with real tiles.
 
 ## Tests
 
@@ -87,9 +96,9 @@ cannot show analog noise, real USB behaviour or flash wear.
 | File | Contents |
 |---|---|
 | `src/core.c` | everything that needs no hardware |
-| `src/count.c`, `coinc.pio` | coincidences |
+| `src/count.c`, `coinc.pio` | coincidences and pulse widths |
 | `src/analog.c` | thresholds, bias, trims, voltage and temperature readings |
-| `src/sensors.c` | pressure, humidity, tilt |
+| `src/sensors.c` | pressure, humidity, tilt, light |
 | `src/flashlog.c` | records and settings in flash |
 | `src/usb.c` | computer and phone connection |
 | `src/main.c` | the main loop, commands and calibration |

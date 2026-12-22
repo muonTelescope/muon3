@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 #define NCH 3
 
 // ---- settings kept in flash
@@ -66,9 +66,10 @@ typedef struct {
     uint32_t sequence, interval_ms, count[NCOUNT], pattern[8], edges[NCH];
     uint64_t uptime_ms, epoch;                                                  // epoch 0: clock not set
     bool physics, env_ok, hv_settled, overflow;
-    float hv, tile_c[NCH], thr_pe[NCH], drop[NCH], pressure_pa, air_c, humidity, tilt_deg;
-    uint8_t bias_warn;
+    float hv, tile_c[NCH], thr_pe[NCH], drop[NCH], pressure_pa, air_c, humidity, tilt_deg, lux, width_ns[NCH];   // width: median time over threshold of coincident pulses
+    uint8_t bias_warn, baro;
 } minute_t;
+enum { BARO_NONE, BARO_HP203B, BARO_BMP581 };
 typedef struct { uint64_t boot_id, total[NCOUNT], exposure_ms; uint8_t device_id[6]; } totals_t;
 void totals_add(totals_t *t, const minute_t *m);
 
@@ -92,6 +93,11 @@ int base64(char *out, const uint8_t *in, size_t n);
 bool json_num(const char *line, const char *key, double *v);                    // flat JSON objects only
 bool json_str(const char *line, const char *key, char *out, size_t n);
 void label_clean(char *s);
+
+// ---- pulse width: time over threshold follows the logarithm of the light, so its median drifts with a tile's light output
+#define WIDTH_BINS 256
+#define WIDTH_BIN_NS 16.f
+float width_median(const uint16_t h[WIDTH_BINS]);                               // ns; NAN below 8 pulses
 
 // ---- calibration
 float staircase_mv_pe(const float *mv, const float *hz, int n);                 // spacing of the steps in a dark-count threshold scan; 0 = not found

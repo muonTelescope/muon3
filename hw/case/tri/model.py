@@ -83,7 +83,7 @@ def panel():
     for x, z in holes: m.cyl(x, YP - 1, z, INS_D, PANEL + STAND + 2, cut=True, w="insert")
     for z in (CZ - 11, CZ + 11): m.cyl(CX + 30, YP - 1, z, 5.4, PANEL + 2, cut=True, w="M5")
     return m.box(CX - 30, CX + 20, YP - 1, Y0 + 1, CZ + B["h"] / 2 + 3, CZ + B["h"] / 2 + 9, cut=True, w="cable slot")
-RH = next(q["ref"] for q in B["parts"] if q["lcsc"] == "C2757850")
+RH = next(q["ref"] for q in B["parts"] if q["lcsc"] == "C2848306")
 PORT = mid("J9")[0]
 def lid():
     hw, hh = B["w"] / 2 + GAP, B["h"] / 2 + GAP; m = M("Lid").box(CX - hw - WALL, CX + hw + WALL, Y0, YL, CZ - hh - WALL, CZ + hh + DUCT + WALL)

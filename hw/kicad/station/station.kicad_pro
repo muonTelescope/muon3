@@ -375,6 +375,10 @@
       },
       {
         "netclass": "Power",
+        "pattern": "/5VB"
+      },
+      {
+        "netclass": "Power",
         "pattern": "/PHONE_5V"
       },
       {

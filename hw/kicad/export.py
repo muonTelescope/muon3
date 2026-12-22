@@ -30,7 +30,7 @@ def main():
     for f in b.GetFootprints():
         r = f.GetReference(); p = P.get(r); x, y = xy(f.GetPosition())
         if not p: continue
-        f.BuildCourtyardCaches(); bb = f.GetCourtyard(K.F_CrtYd).BBox(); m = {}
+        f.BuildCourtyardCaches(); bb = f.GetCourtyard(K.F_CrtYd).BBox() if r not in C.JIG else f.GetBoundingBox(False); m = {}
         if p["lcsc"]:
             lines.setdefault(p["lcsc"], (p["val"], f.GetFPID().GetUniStringLibItemName(), []))[2].append(r); jx, jy, rot, err = jlc_place(f, p); cpl.append([r, f"{jx:.3f}mm", f"{C.H - jy:.3f}mm", "Top", int(round(rot)) % 360])
             if err is None or err > .35: bad.append((r, p["lcsc"], err))
@@ -46,7 +46,7 @@ def main():
     for f in b.GetFootprints():
         for q in f.Pads():
             if not q.GetNumber(): continue
-            s = K.SHAPE_POLY_SET(); q.TransformShapeToPolygon(s, K.F_Cu, 0, 5000, K.ERROR_INSIDE); o = s.Outline(0); pads.append(dict(ref=f.GetReference(), num=q.GetNumber(), net=nn(q), layer="multi" if q.HasHole() else "top", x=xy(q.GetPosition())[0], y=xy(q.GetPosition())[1], poly=[xy(o.CPoint(i)) for i in range(o.PointCount())]))
+            s = K.SHAPE_POLY_SET(); q.TransformShapeToPolygon(s, K.B_Cu if f.GetReference() in C.JIG else K.F_Cu, 0, 5000, K.ERROR_INSIDE); o = s.Outline(0); pads.append(dict(ref=f.GetReference(), num=q.GetNumber(), net=nn(q), layer="multi" if q.HasHole() else "bottom" if f.GetReference() in C.JIG else "top", x=xy(q.GetPosition())[0], y=xy(q.GetPosition())[1], poly=[xy(o.CPoint(i)) for i in range(o.PointCount())]))
     for z in b.Zones():
         s = z.GetFilledPolysList(z.GetLayer()); pours += [dict(net=nn(z), layer=L[z.GetLayer()], poly=[xy(s.Outline(k).CPoint(i)) for i in range(s.Outline(k).PointCount())], holes=[[xy(s.Hole(k, h).CPoint(i)) for i in range(s.Hole(k, h).PointCount())] for h in range(s.HoleCount(k))]) for k in range(s.OutlineCount())]
     json.dump(dict(w=C.W, h=C.H, thickness=1.6, holes=[dict(x=x, y=y) for x, y in C.HOLES], jack_x=C.CX, antenna=None, parts=parts, mcu={v: f"GPIO{k}" for k, v in C.GPIO.items() if v}, tracks=tr, vias=vi, pads=pads, pours=pours), open(OUT + "/board.json", "w"))
