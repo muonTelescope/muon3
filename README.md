@@ -14,22 +14,26 @@ support radiation monitoring, and possibly meteorology and other open research. 
 
 *Left: the station. Right: muon tracks from the Geant4 simulation, drawn in the same CAD model.*
 
-> **Status, 2026-12-22: designed and simulated, not built.** There is no hardware measurement, no JLC quote and no firmware yet.
-> Every number below is a simulation result or an estimate unless it says otherwise. See [open questions](#8-open-questions).
+> **Status, 2026-12-22: designed and simulated, not built.** The firmware is written and passes its
+> tests in an emulator, but has never run on a real board. There is no hardware measurement. The Android app does not exist yet.
+> Every number below is a simulation result or an estimate unless it says otherwise; board prices are [JLCPCB quotes](#5-cost). See [open questions](#8-open-questions).
 
 | | |
 |---|---|
 | Detector | 3 sPHENIX tiles, 7 mm thick, 75 mm apart, each read by one Hamamatsu S12572-33-015P light sensor (SiPM) |
 | Tile supply | 512 tiles of each of 12 shapes; one frame design fits them all |
-| Board | 84 × 54 mm, 4 layers, 159 parts, all on one side, designed in KiCad |
+| Board | 79 × 46 mm, 4 layers, 175 parts, all on one side, designed in KiCad |
 | Phone | Android (modelled: Pixel 4), charged and connected by one USB-C cable. An iPhone fits and charges, but gets no data |
 | Other sensors | air pressure, humidity, temperature, tilt, three tile thermometers; a port for more |
 | Coincidences | in the RP2040's PIO hardware: all seven patterns of three tiles, 120 ns window |
+| Storage | 16 MB flash chip: about 12 weeks of one-minute records, read out over USB |
 | Radio | none on the board: Wi-Fi and Bluetooth caused trouble before |
 | Muon rate, smallest tile | 158 per minute in either adjacent pair, 62 per minute in all three tiles |
 | Hourly statistical error | 1.0 % |
-| Board cost | about $12.80 ex-works at 100 boards, $33 each for the first five |
+| Board cost | JLCPCB quote with every sensor: $12.33 each at 100, $42.45 each for five, before shipping and tax. Landed in Germany: about $16 and $61 |
 | Frame | 2020 aluminium extrusion, 19 small printed parts, M5 screws |
+
+**Video:** a two-minute [tour for builders](video/station-guide/muon3_station_guide.mp4) with narration.
 
 **Contents:** 1. [How it works](#1-how-it-works) · 2. [The board](#2-the-board) · 3. [Tiles and frame](#3-tiles-and-frame) · 4. [Simulations](#4-simulations) ·
 5. [Cost](#5-cost) · 6. [Build one](#6-build-one) · 7. [Regenerate everything](#7-regenerate-everything) · 8. [Open questions](#8-open-questions) ·
@@ -51,7 +55,7 @@ support radiation monitoring, and possibly meteorology and other open research. 
 5. **Coincidence.** Noise and natural radioactivity usually hit one tile. A muon goes straight through several. The RP2040's PIO, a small
    hardware engine that runs beside the processor, reports which tiles fired within about 0.12 µs of each other.
 6. **Count.** Every event is stored as one of seven patterns (one tile, a pair, or all three), so busy software cannot lose counts.
-7. **Show and send.** The phone displays the counts and uploads them. A microSD card keeps a copy.
+7. **Store and send.** Every minute the counts and sensor readings go into the flash chip. The phone displays and uploads them.
 
 ![Block diagram](hw/docs/tri/board_blocks.png)
 
@@ -73,20 +77,56 @@ support radiation monitoring, and possibly meteorology and other open research. 
 | Controller | RP2040 | $0.76 against $3.22 for the ESP32-S3; no radio; its PIO finds the coincidences; can act as USB host |
 | Baseline and thresholds | LMV321 buffer and three PWM pins | replaces a $1.66 DAC. Range 0 to 27 p.e., ripple below 0.01 p.e. in simulation |
 | Phone port | USB-C, SY6280 power switch, USBLC6 protection | data and up to 1.5 A of charging on one cable |
-| Bias | MC34063 boost, trimmed by PWM | one shared voltage, so group tiles by the voltage on their label |
+| Bias | MC34063 boost, set by PWM, 53 to 84 V | quiet, and a firmware crash cannot raise the voltage |
+| Bias limit | LMV321 comparator and BSS123 | stops the boost at 91 V (89 to 94 V with part tolerances) with no software; also stops it if the 3.3 V reference is lost |
+| Tile trim ×3 | MMBT5551 on each tile's 47 kΩ resistor | lowers that tile's bias by 0 to 5.7 V, to match its sensor |
 | Self-test | 1 pF charge injection into each input | tests the whole chain with no tile attached |
 | Tile temperature | connector for three thermistors | SiPM gain follows tile temperature, not the board's |
-| Storage | microSD | keeps data when no phone is attached |
+| Storage | W25Q128, 16 MB flash | holds the program and about 12 weeks of data, so no microSD card is needed |
 | Air pressure | BMP581 | drifts about 0.1 hPa a year, which shifts the muon rate by only about 0.01 % |
 | Humidity, temperature | AHT20, next to the case's air inlet | $0.53; shows damp and case temperature |
 | Tilt | LIS2DW12 accelerometer | $0.77; records whether the station is level or was moved |
 | I²C port | JST-SH, STEMMA QT / Qwiic pinout | plug in more sensors with no board change |
 
 - **Four layers:** signals, an unbroken ground plane, power, signals. The power layer has a separate quiet area under the amplifiers.
-- **KiCad 10 checks:** 0 schematic errors, 0 layout errors, 0 unconnected nets, and the layout matches the schematic exactly. The 176 warnings are
-  169 about footprint libraries the command line does not load and 7 about silkscreen.
+- **KiCad 10 checks:** 0 schematic errors, 0 layout errors, 0 unconnected nets, and the layout matches the schematic exactly. The warnings are
+  almost all about libraries the command line does not load; the rest are cosmetic, plus two about sensor address pins
+  tied straight to a supply.
 - **No vias in solder pads,** so it needs no filled vias.
-- **The bias reaches 83 V.** Keep the case closed when it is powered.
+- **52 different parts.** Seven values were merged with others already on the board, because JLCPCB charges about $1.55 per different part per order.
+- **The bias reaches 84 V, and up to 94 V in a fault.** Keep the case closed when it is powered.
+- **A shorted boost transistor is not covered.** About 0.8 A then flows until power is removed.
+
+### Setting the bias
+
+SiPMs differ from one another, and their operating voltage rises by about 60 mV per °C. The board handles this in two steps:
+
+1. **One shared supply** sets the voltage for the tile that needs the most. The firmware moves it with the tile thermometers.
+2. **Three trims** lower the other tiles one by one. This also evens out tiles whose fiber or sensor is less well aligned.
+
+- **What is measured:** the shared voltage only. Each trim is calculated from its setting, so measure it once per board during calibration.
+- **After a damaged tile:** each 10 µA of dark current lowers that tile's bias by about 0.5 V, plus a smaller drop shared by all three.
+- **Status:** the correction is written and works in the emulator. The 60 mV per °C is a datasheet value, so check it on a real tile.
+
+### Firmware
+
+![What the firmware does](hw/docs/tri/firmware.png)
+
+| Job | How |
+|---|---|
+| Count | hardware sorts events into the seven tile patterns, so a busy processor loses none |
+| Bias | ramps slowly, follows the tile thermometers, switches off on a fault, and stays off until each tile's voltage is entered |
+| Calibrate | test pulses check the electronics; a threshold scan finds the size of one photoelectron |
+| Store | one record a minute with a checksum; a power cut can only cost the minute being written |
+| Talk | plain text messages over USB, to a computer today and to a phone once the app exists |
+
+- **Data format:** the CSV starts with the same 19 columns as the existing iOS app's, then adds this board's extra readings.
+- **From a computer:** `hw/firmware/muon3.py download out.csv` reads all stored minutes through the PHONE port. Use a USB-A to USB-C cable.
+- **Tested:** 309 checks of the arithmetic, bias control and log on a computer, and 72 checks of the whole program in an emulator with imitated hits, sensors and
+  faults. All pass. One real bug was found this way and fixed.
+- **Not tested:** anything on real hardware, including USB to a real phone.
+
+The [firmware guide](hw/firmware/README.md) covers loading, commands and messages.
 
 ### The phone
 
@@ -119,7 +159,7 @@ The board used to be TypeScript with a home-made router. That router is gone. Th
 
 | Option | Verdict |
 |---|---|
-| **KiCad + [Freerouting](https://github.com/freerouting/freerouting)** | **used.** Free and well known. Routed all 392 connections in under a minute |
+| **KiCad + [Freerouting](https://github.com/freerouting/freerouting)** | **used.** Free and well known. Routed all 411 connections in 40 seconds |
 | [tscircuit](https://github.com/tscircuit/tscircuit) | pleasant for writing circuits as code, and this project tried it in July. In an [October 2026 benchmark](https://koppar.ai/blog/autorouter-benchmark-october-2026/), written by a competitor, it returned no result for a 4-layer board with 431 connections |
 | atopile | not tested |
 
@@ -141,9 +181,10 @@ A solar storm typically changes the muon rate by a few percent or less, and the 
 
 **Considered and left off:**
 
+- **Light sensor** (LTR-308, $0.30, Economic assembly). The best-value addition for a later board: it would show when the case is open or leaking light.
+- **GPS module** (ATGM336H, about $1.70 plus antenna). Only useful for matching single showers between stations; one-minute counts can use the phone's time.
 - **Magnetometer** (MMC5603, $0.20). Storms do disturb the Earth's field, but the board's own currents would swamp it. It can go on the I²C port,
   about a metre away.
-- **GPS receiver.** The phone has one.
 
 The board warms the air around it, so its temperature and humidity readings describe the case, not the room. For real weather data, put a second
 sensor outside on the I²C port.
@@ -184,7 +225,8 @@ measurement:
 | 12 | 187 / 213 | 381 | 400 | 32 | 205 | 125 | 284 | 0.77 % | 170 |
 
 - **Use one shape within a station.** Stations of the same shape can be compared directly. Different shapes need one scale factor each.
-- **Sort by bias voltage first.** All three tiles of a station share one bias supply, so group sensors with similar voltages on their labels.
+- **Little voltage sorting is needed.** The three tiles of a station only have to be within about 5 V of each other. The supply is set for the tile that
+  needs the most, and the trims lower the other two.
 - **The count comes from the 2017 [design review](https://indico.bnl.gov/event/3387/contributions/9794/attachments/8780/10760/The_sPHENIX_Inner_HCAL.pdf).**
   A Georgia State poster gives 6,360 tiles, which may include spares. Confirm the number, and that the tiles are free to use, with the sPHENIX team.
 
@@ -212,8 +254,8 @@ edges: the posts slide along the rails to the tile's corners, and the clips slid
 - **Why 2020 and not 1515:** it is easier to find, its brackets come as cheap kits, and it needs one hex key. The weight saved by 1515 does not
   matter here.
 - **Everything prints on a 220 mm printer.** The old all-printed stand could not do that for the longer tiles.
-- **Checked:** the model was built for all 12 shapes and SolidCraft found no colliding parts in any of them. The phone holder
-  was added later and checked on tiles 01, 04, 07 and 12, with a Pixel 4 or an iPhone 16. Stiffness has not been simulated.
+- **Checked:** the model was built for all 12 shapes with the Pixel 4 and its holder, and SolidCraft found no colliding parts in any of them. The iPhone 16
+  was checked earlier on tiles 01, 04, 07 and 12, with the previous case. Stiffness has not been simulated.
 - **The phone** stands on the front left post, the one farthest from the amplifiers. The top hook slides to fit phones up to 76 mm wide and 12 mm deep.
 
 The model is [hw/case/tri/model.py](hw/case/tri/model.py): `TILE=1..12` picks the shape and `PITCH=75` the spacing and `PHONE=pixel4`, `iphone16` or `none` the phone.
@@ -255,9 +297,13 @@ minute at 10 p.e. and almost none at 12. The old logic gates would have let thro
 | Counted at 3,000 hits per second per tile | 99.9 % |
 | Smallest pulses | a 10.5 p.e. pulse fires 102 ns later than a typical one, so it still counts. Estimated loss below 0.1 % |
 | Threshold setting | 0 to 27 p.e. below the baseline; ripple below 0.01 p.e. |
-| Bias range | 52.1 to 83.2 V |
-| Supply drop, from the routed copper | 1 mV to the RP2040; 36 mV from the power input to the phone port at 1.5 A |
-| Crosstalk into the inputs | at most 0.2 p.e., from a threshold line |
+| Bias range | 53 to 84 V at the supply |
+| Bias ripple | 40 to 60 mV at the converter, about 0.001 p.e. after the filters |
+| Tile trim | 0 to 5.7 V, about 0.005 p.e. of noise; drifts about 4 mV/°C |
+| Bias limit | acts at 91 V; highest peak 95 V with worst tolerances and a stuck driver. Capacitors and transistor are rated 100 V |
+| Converter pickup | about 0.3 p.e. in tile 2, about 0.1 p.e. or less in tiles 0 and 1. **No shield needed** at a 10 p.e. threshold |
+| Supply drop, from the routed copper | 1 mV to the RP2040; 53 mV from the power input to the phone port at 1.5 A |
+| Crosstalk into the inputs | 0.1 p.e. on all tiles together, from the test-pulse control line |
 
 ### Heat and airflow
 
@@ -269,13 +315,14 @@ Board heat was simulated on the new copper for typical use (0.27 W, phone chargi
 
 | Board, with 30 °C air inside the case | Typical | Worst case |
 |---|---|---|
-| Hottest spot on the board | 34 °C | 52 °C |
-| Phone power switch chip | 35 °C | 75 °C |
-| 3.3 V regulator chip | 40 °C | 69 °C |
-| RP2040 chip | 35 °C | 52 °C |
+| Hottest spot on the board | 35 °C | 54 °C |
+| Phone power switch chip | 35 °C | 77 °C |
+| 3.3 V regulator chip | 41 °C | 73 °C |
+| RP2040 chip | 36 °C | 54 °C |
 
-- **The airflow picture is from the earlier ESP32 board,** which made up to 1.92 W. The new board makes less heat, so the case should run cooler.
-- **The vents help.** For that board the air inside averages 20 K above the room with vents and 28 K without them.
+- **Vents help.** In the worst case the air inside averages 18.5 K above the room with vents and 23 K without them. In typical use the board makes a fifth of
+  that heat, so the case stays much cooler.
+- **So add the two effects.** In a 20 °C room the worst case gives about 38 °C air in the case, and the parts run about 8 °C hotter than in the table.
 - **The tiles need their own thermometers.** The board is much warmer than the tiles, so its temperature can't be used to correct SiPM gain.
 - **Limits of the airflow model.** It leaves out radiation and heat spreading in the board, so its local hot spots are too hot. Only its averages
   are used here.
@@ -287,6 +334,9 @@ Board heat was simulated on the new copper for typical use (0.27 W, phone chargi
 | The first amplifier values counted pulses above about 130 p.e. twice | 33 kΩ ‖ 2.7 pF became 39 kΩ ‖ 4.7 pF |
 | KiCad found 3.3 V pins landing on the wrong part of the split power layer | the areas no longer overlap, so the router sees the real copper |
 | All phone current ran through a few narrow tracks | wide copper areas and parallel vias at the power input and switch |
+| The first compact layout cut the phone's 5 V track, leaving one via to carry up to 2.2 A | that track is now laid first, wide and on one layer |
+| A trim line beside the test-pulse line put 0.4 p.e. into all tiles | the new layout separates them: 0.1 p.e. |
+| The emulator showed the bias refusing to start right after its voltage was entered | the firmware now updates its plan at once |
 | A 5 p.e. threshold is unsafe for noisy tiles | default raised to 10 p.e. |
 | Earlier designs held the amplifiers at 2.5 V, outside their input range | baseline moved to 1.5 V |
 
@@ -294,15 +344,52 @@ Board heat was simulated on the new copper for typical use (0.27 W, phone chargi
 
 ## 5. Cost
 
-Estimated from listed part prices and assumed JLC fees. **This is not a quote.**
+**Quoted by JLCPCB on 2026-12-22** for the files in this repository: 4 layers, 1.6 mm, lead-free solder finish, parts on the top side, Standard assembly,
+every sensor fitted. Prices are in US dollars, ex-works, before shipping, tax and coupons. Nothing was ordered.
 
-| Batch | Parts | Boards | Assembly | Ex-works | Landed |
+| Quote | Boards | Parts | Assembly and fees | Total | Each |
 |---|---|---|---|---|---|
-| 5 | $63 | $22 | $80 | $165 ($32.93 each) | $45.14 each in Berlin |
-| 100 | $904 | $216 | $160 | $1281 ($12.81 each) | $19.22 each in the US with 45 % duty, $13.26 duty-free |
+| 5 single boards | $13.10 | $65.64 | $133.53 | $212.27 | **$42.45** |
+| 100 boards, as 10 panels of 10 | $84.25 | $865.01 | $283.71 | $1232.97 | **$12.33** |
 
-At 100 boards the parts cost $9.04 per board. The largest items are the BMP581 ($1.76), flash memory ($1.14), LIS2DW12 ($0.77), RP2040 ($0.76), three
-amplifiers ($0.83) and three comparators ($0.75). The ESP32 version cost $16.81, so this one saves about $4.
+- **The pressure and humidity sensors add $2.50 per board at 100** ($1.43, $0.52, and $0.55 of extra inspection and loading), and about $3.60 at five.
+  They are in stock, but JLCPCB leaves them unticked because they are hard to place. **Tick both by hand** in the parts list. JLCPCB may add a fee after its review.
+- **Fixed fees dominate small batches:** $81 of the $212 is for loading 52 different parts. It was 59 parts before seven values were merged.
+- **Via holes are 0.3 mm.** JLCPCB charged about $37 more per five boards for 0.25 mm.
+
+**Landed in Germany (estimate).** JLCPCB's DDP shipping means it collects the tax with the order.
+
+| | 5 boards | 100 boards |
+|---|---|---|
+| Boards, from the quotes | $212 | $1233 |
+| UPS Express Saver (DDP), 0.6 kg and 4.7 kg | $30 | $62 |
+| German VAT, 19 % | $46 | $246 |
+| Carrier's tax-handling fee, €15.70 minimum | $18 | $18 |
+| **Total** | **$306, $61 each** | **$1559, $16 each** |
+
+Shipping is read between JLCPCB's prices for nearby weights. Customs duty is not included, because JLCPCB doesn't state a rate for assembled boards. Checkout shows the real figures.
+JLCPCB's [tax FAQ](https://jlcpcb.com/help/article/eu-customs-reform-faq) and [customs page](https://jlcpcb.com/help/article/Customs,-Duties-and-Taxes) disagree on who collects VAT above €150, so check that line before paying.
+
+**The 10-board panel** (`bun run tri:panel`) is 174 × 238 mm: 2 × 5 boards, 5 mm rails, tooling holes, fiducials and snap-off tabs kept at least 2.5 mm from large ceramic capacitors.
+
+![Panel of ten boards](hw/docs/tri/panel.png)
+
+**Could it use cheaper Economic assembly?** Yes, with different sensors. All three of ours are listed as Standard only or need X-ray. JLCPCB lists these for Economic:
+
+| Now | Economic option | Price at 100 | Trade-off |
+|---|---|---|---|
+| BMP581 pressure, $1.43 | HP203B | $0.81 | new footprint and driver; accuracy and drift not compared yet |
+| | MS5611 | $4.70 | well known, but dearer |
+| AHT20 humidity, $0.52 | SHT40 | $1.21 | new footprint and driver |
+| LIS2DW12 tilt, $0.59 | LIS2DW12TR-MS | $0.38 | second-source copy in the same size package; X-ray still listed as required |
+
+This would save roughly $60 to $70 on an order of five (an estimate, not a quote) and little at 100, where Standard is used anyway. Pressure stability matters for
+space weather, so the BMP581 stays for now.
+
+**Checking stock automatically:** JLCPCB has an official [API](https://api.jlcpcb.com/) for boards and parts, which you have to apply for. Its pages list no assembly quotes.
+tscircuit's free [parts index](https://jlcsearch.tscircuit.com/) needs no account, but has no assembly-type field and misses most of these sensors.
+
+At 100 boards the dearest parts are the 16 MB flash ($1.44), RP2040 ($0.85), three amplifiers ($0.83), three comparators ($0.75), and tilt sensor ($0.59).
 
 **Frame:** roughly $25 of metal per station at retail prices, mostly brackets. This is a guess from online listings, and buying for many
 stations should cost much less.
@@ -312,20 +399,23 @@ Tiles, coax, thermistors, the USB supply, the phone and the frame are extra.
 
 ## 6. Build one
 
-**Before ordering,** settle the [open questions](#8-open-questions), especially the tile connector, and get a JLC quote.
+**Before ordering,** settle the [open questions](#8-open-questions), especially the tile connector.
 
 1. **Order the board.** Generate the files (section 7), then upload `muon3-tri-gerbers.zip`, `bom.csv` and `cpl.csv` from `hw/out/tri/` to JLCPCB:
-   4 layers, 1.6 mm, assembly on the top side. Check part rotations in the preview.
+   4 layers, 1.6 mm, 0.3 mm vias, Standard assembly on the top side. Tick the BMP581 and AHT20 by hand. On 2026-12-22 the placement preview showed
+   every pin-1 mark in the right place; check it again before paying. For 100 or more, upload the files from `hw/out/tri/panel/` instead, choose "Panel by Customer"
+   (2 × 5), rails "Added by Customer", and "Complete File" for the parts.
 2. **Print the parts** from `hw/out/tri/case/` and press the 4 inserts into the case base with a soldering iron.
-3. **Check the board on its own,** on USB power with no tile attached: 3.3 V on both supplies, a 1.5 V baseline and 52 to 83 V of bias.
+3. **Load the firmware and check the board on its own,** with no tile attached. The [firmware guide](hw/firmware/README.md) shows how. Look for 3.3 V on both
+   supplies and a 1.5 V baseline, then run `muon3.py pulse`: every channel should see the test pulses. With example voltages entered, switch the bias on, compare it with a
+   meter, and store the reading with `muon3.py set hv_measured`.
 4. **Build the frame.** Bolt the two ties between the rails, then stand the posts on the rails with the screws loose. Fit the clips 75 mm apart, those
    with a stop at the two sharp corners. Slide in the wrapped tiles, push the posts against them and tighten everything.
 5. **Mount the case and phone.** Mount the case on the rear post nearest the sensors. Plug in the three coax cables through the slot, connect the thermistors and close the lid.
    Bolt the phone foot and hook to the front left post, and run a USB-C cable from the phone to the port marked PHONE.
-6. **Calibrate each tile.** In the dark, sweep its threshold: the count rate falls in steps one photoelectron apart. Set the threshold to 10 p.e.
-7. **Find the plateau.** Vary the bias around the labelled voltage and pick a point where the coincidence rate barely changes.
-
-Steps 3, 6 and 7 need firmware, which does not exist yet.
+6. **Calibrate.** Enter the voltages from the tiles' labels with `muon3.py setup`, switch the bias on and, in the dark, run `muon3.py scan --save`.
+   The count rate falls in steps one photoelectron apart, and the firmware keeps each threshold at 10 p.e.
+7. **Find the plateau.** Vary each tile's voltage a little around its label and pick a point where the coincidence rate barely changes.
 
 ---
 
@@ -336,7 +426,8 @@ The board is a KiCad project written by Python scripts, and the frame is a Pytho
 ```bash
 cd hw
 bun run tri && bun run tri:drc     # board: schematic, layout, routing, checks; Gerbers, BOM, placement → out/tri/
-python3 kicad/diagram.py           # the labelled board map and block diagram
+bun run tri:panel                  # 10-board panel for larger orders → out/tri/panel/
+python3 kicad/diagram.py           # the labelled board map, block diagram and firmware diagram
 bun run tri:sim                    # supply drop, crosstalk, pulses, bias, dark noise, board heat, plots → out/tri/sim/
 bun run tri:case                   # SolidCraft frame → out/tri/case/ (STEP, STL)
 bun run tri:cost                   # cost estimate
@@ -352,6 +443,8 @@ Each script explains its options at the top.
 | Light in one tile | Geant4 | `sim/geant4/hcal_tile.cc` |
 | Pulses, thresholds, bias | ngspice | `hw/sim/tri_afe.py` |
 | Coincidences | clock-by-clock model of the PIO program | `hw/sim/tri_pio.py`, `hw/firmware/coinc.pio` |
+| Bias ripple, limit, trims, faults | Python, step by step; ngspice for the trim | `hw/sim/tri_bias.py`, `tri_limit.py`, `tri_trim.py`, `tri_bias_compare.py` |
+| Converter pickup and shielding | 3-D electrostatic solve and magnetic dipole | `hw/sim/tri_pickup.py` |
 | Supply drop, crosstalk | Python, on the routed copper | `hw/sim/tri_traces.py` |
 | Dark noise | Monte Carlo in Python | `hw/sim/tri_dark.py` |
 | Radio pickup (earlier ESP32 board) | openEMS | `hw/sim/tri_rf.py` |
@@ -360,32 +453,36 @@ Each script explains its options at the top.
 | Renders of the station | Blender | `hw/case/tri/render.py` |
 | Renders of the simulations | Blender | `hw/case/tri/sim_tracks.py`, `hw/case/tri/sim_fields.py`, `hw/case/tri/render_sims.py` |
 | Plots and colour bars | matplotlib | `hw/sim/tri_figures.py` |
+| Firmware in an emulator | rp2040js | `hw/firmware/test/emulate.sh` |
+| Video | Blender, ffmpeg | `video/station-guide/` |
 
 ---
 
 ## 8. Open questions
 
 Settled on 2026-12-22: the goal is long-term space weather monitoring, the whole inner calorimeter is the tile source, and air pressure is measured on the board.
+The first stations stand indoors in labs and schools, are built by university students and use one used Android model. Data goes to an open server and, in
+its own format, to the GSU network. The aim is several hundred stations within about a year of a working prototype. Prototypes will be checked beside a GSU
+station, against each other and against neutron monitors.
 
 1. **How many tiles will really be available, and when?** The count above assumes all of them, and other groups may want some.
 2. **Do the real sensor boards take a U.FL cable?** They may have a different connector. The design keeps U.FL for now, so each tile may need a small
    adapter or a new sensor board. The public [2017 test board](https://github.com/sPHENIXTileTest/sipmDaughterBoard) used 2 mm pins.
-3. **Where will stations stand, and where does the data go?** This decides the enclosure, the phone plan, the data format and the server.
+3. **Who runs the open data server, and will GSU accept our records?** The firmware already writes the iOS app's
+   columns first, so confirm that GSU can read them.
 4. **How much did the beam damage the sensors?** Measure the dark current of a sample from several places before sorting all 6,144.
 5. **Which shapes go where?** Large tiles count faster. Matching shapes at paired sites make comparisons easier.
-
-6. **Which phones?** Phones are cheapest bought used in one batch of a single model. The Pixel 4 stopped at Android 13, so it gets no security updates.
+6. **Which phone model?** Phones are cheapest bought used in one batch of a single model. The Pixel 4 stopped at Android 13, so it gets no security updates.
 
 **Known risks**
 
-- **USB accessory mode with charging has not been tried on a real phone.** The firmware and the Android app do not exist yet.
+- **USB accessory mode with charging has not been tried on a real phone,** and the Android app does not exist yet.
+- **The firmware has only run in an emulator.** Expect some fixes on the first real board.
 - A phone's own radio is now the nearest transmitter, about 0.2 m from the amplifiers. Its effect has not been simulated.
 - Tiles that spent time in the beam may be noisy. Measure the dark current of a few before relying on the default threshold.
-- U.FL is rated for 60 V AC and this design puts up to 83 V DC on it. That needs a sign-off.
+- U.FL is rated for 60 V AC and this design puts up to 84 V DC on it, 94 V in a fault. That needs a sign-off.
 - The fiber loop follows the published design. GSU's own drawings may differ, which would change the light yield.
-- The parts search no longer reports stock for many small parts. The main chips and the new sensors were in stock at LCSC on 2026-12-22, but assembly
-  stock at JLC still needs checking.
-- The airflow results were computed for the earlier ESP32 board, and the lid now has more openings.
+- JLCPCB had every part for 100 boards on 2026-12-22. Stock and prices change, so requote before ordering.
 
 ---
 
@@ -401,8 +498,8 @@ None of these was built. They are documented in [hw/docs/earlier_designs.md](hw/
 
 | Path | What is there |
 |---|---|
-| `hw/kicad/` | the station board: KiCad project, the scripts that write it, export and diagrams |
-| `hw/firmware/` | the PIO coincidence program, the only firmware so far |
+| `hw/kicad/` | the station board: KiCad project, the scripts that write it, export, 10-board panel and diagrams |
+| `hw/firmware/` | the RP2040 firmware, its tests, a [guide](hw/firmware/README.md) and `muon3.py` for computers |
 | `hw/src/` | circuits of the earlier boards. Their TypeScript router was removed; commit `856340f` can still build them |
 | `hw/case/tri/` | the frame and case, and all render scripts |
 | `hw/sim/` | electronics, heat, airflow and radio simulations; `tri_*` belong to this design |

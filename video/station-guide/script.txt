@@ -1,0 +1,17 @@
+This is Muon3: a cosmic-ray muon detector made from three scintillator tiles, one small circuit board, and an old Android phone. It has been designed and simulated, but not built yet. Here is how it goes together.
+
+The frame is standard twenty-twenty aluminium extrusion. The posts slide along the rails, so one design fits all twelve tile shapes from the sPHENIX calorimeter. Nineteen printed parts and thirty-three identical M5 screws hold everything in place.
+
+When a muon crosses a tile, it makes a flash of blue light. A looped fiber catches some of it and carries it to a light sensor, which sees about thirty-five photoelectrons. A muon can cross several tiles in a row. Noise usually hits just one.
+
+The board measures seventy-nine by forty-six millimeters. It has four layers, with every part on one side. Each tile gets its own amplifier and comparator, and there is no Wi-Fi or Bluetooth on board to disturb them.
+
+The light sensors need up to eighty-four volts. A boost converter makes it, a hardware limit stops it at about ninety-one, and each tile has its own trim. So keep the case closed whenever it is powered.
+
+An RP2040 finds coincidences in hardware, within about a hundred and twenty nanoseconds. The firmware corrects the bias for temperature, reads pressure, humidity and tilt, and saves a record every minute. Sixteen megabytes of flash hold twelve weeks.
+
+One USB cable is designed to charge the phone and carry the data. The Android app still has to be written.
+
+To calibrate a station, first check the board with its built-in test pulses. Then, with the tiles in the dark, scan the thresholds to find the size of one photoelectron, and set each tile to ten.
+
+We estimate about thirteen dollars per board at a hundred pieces. The circuit, the firmware and the frame are all in the repository. The next step is to build one, and measure it.

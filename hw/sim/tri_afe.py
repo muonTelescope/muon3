@@ -52,7 +52,7 @@ Rf TIA sig {{RF}}
 Cf TIA sig {{CF}}
 X3 vt TIA cmp CMP VOS={{VOC}}
 Vt vt 0 {{VTH}}
-Rh cmp HIT 33
+Rh cmp HIT 27
 Ch HIT 0 8p
 .ends
 """

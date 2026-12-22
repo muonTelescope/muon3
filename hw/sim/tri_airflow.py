@@ -1,7 +1,7 @@
 """Still air through the electronics case, OpenFOAM buoyantBoussinesqSimpleFoam (laminar), 1 mm cells.
   python3 sim/tri_airflow.py CASEDIR POWER_W [novent]     then: sh CASEDIR/run.sh   then: python3 sim/tri_airflow.py CASEDIR report
 The case geometry is the SolidCraft lid itself: hw/case/tri/model.py's boxes and cylinders applied to the cells.
-Heat: 45 % of the power from the ESP32's lid, the rest evenly from the board's faces. The plastic passes heat to 20 C room air (2 mm ABS,
+Heat: 27 % of the power from the RP2040 (its share at full load), the rest evenly from the board's faces. The plastic passes heat to 20 C room air (2 mm ABS,
 0.2 W/mK, 10 W/m2K outside). No radiation inside and no heat spreading through the board's copper, so temperatures are still upper estimates."""
 import glob, os, sys
 import numpy as np
@@ -24,19 +24,19 @@ for c in M.lid().c:
     if NOVENT and "vent" in p["name"]: continue
     k = box(c) if c["command"] == "solid.box" else cyl(c)
     solid = solid & ~k if p["operation"] == "cut" else solid | k
-bd = (abs(X - M.CX) < 42) & (Y > M.YB - .4) & (Y < M.YT + .1) & (abs(Z - M.CZ) < 27); u = M.part["U1"]; E = [M.bx(u["x1"]), M.bx(u["x0"]), M.YT - 1, M.YT + 3.2, M.bz(u["y1"]), M.bz(u["y0"])]
+bd = (abs(X - M.CX) < M.B["w"] / 2) & (Y > M.YB - .4) & (Y < M.YT + .1) & (abs(Z - M.CZ) < M.B["h"] / 2); u = M.part["U1"]; E = [M.bx(u["x1"]), M.bx(u["x0"]), M.YT - 1, M.YT + 1.2, M.bz(u["y1"]), M.bz(u["y0"])]
 esp = (X > E[0]) & (X < E[1]) & (Y > E[2]) & (Y < E[3]) & (Z > E[4]) & (Z < E[5]); solid |= bd | esp; air = np.flatnonzero(~solid.ravel())
-np.savez(C + "/air.npz" if os.path.isdir(C) else (os.makedirs(C), C + "/air.npz")[1], xyz=np.c_[X.ravel()[air], Y.ravel()[air], Z.ravel()[air]], box=[M.CX - 44, M.Y0, M.CZ - 27.6, M.CX + 44, M.YC, M.CZ + 37.6])
+np.savez(C + "/air.npz" if os.path.isdir(C) else (os.makedirs(C), C + "/air.npz")[1], xyz=np.c_[X.ravel()[air], Y.ravel()[air], Z.ravel()[air]], box=[M.CX - M.B["w"] / 2 - 2, M.Y0, M.CZ - M.B["h"] / 2 - .6, M.CX + M.B["w"] / 2 + 2, M.YC, M.CZ + M.B["h"] / 2 + 10.6])
 def w(f, cls, body, obj=None):
     os.makedirs(os.path.dirname(f"{C}/{f}"), exist_ok=True); open(f"{C}/{f}", "w").write("FoamFile{version 2.0;format ascii;class %s;object %s;}\n%s\n" % (cls, obj or os.path.basename(f), body))
 b = lambda a: "(%g %g %g) (%g %g %g)" % tuple(v / 1000 for v in (a[0], a[2], a[4], a[1], a[3], a[5]))
 w("system/blockMeshDict", "dictionary", "scale 0.001; vertices (" + " ".join("(%g %g %g)" % v for v in ((x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1))) + ");\nblocks (hex (0 1 2 3 4 5 6 7) (%d %d %d) simpleGrading (1 1 1));\nboundary (panel {type wall; faces ((0 1 5 4));} open {type patch; faces ((0 3 2 1)(4 5 6 7)(1 2 6 5)(0 4 7 3)(3 7 6 2));} solids {type wall; faces ();});" % tuple(n))
 w("constant/polyMesh/sets/air", "cellSet", f"{len(air)}\n(\n" + "\n".join(map(str, air)) + "\n)"); os.rename(C + "/constant/polyMesh/sets/air", C + "/air.set")
-B = [M.CX - 42.6, M.CX + 42.6, M.YB - .6, M.YT + .5, M.CZ - 27.5, M.CZ + 27.5]; E[2] = M.YT + 1.5; E = [E[0] - .6, E[1] + .6, E[2], E[3] + .6, E[4] - .6, E[5] + .6]
+B = [M.CX - M.B["w"] / 2 - .6, M.CX + M.B["w"] / 2 + .6, M.YB - .6, M.YT + .5, M.CZ - M.B["h"] / 2 - .5, M.CZ + M.B["h"] / 2 + .5]; E[2] = M.YT + .7; E = [E[0] - .6, E[1] + .6, E[2], E[3] + .6, E[4] - .6, E[5] + .6]
 act = lambda nm, bx: f"{{name {nm}; type faceSet; action new; source patchToFace; patch solids;}} {{name {nm}; type faceSet; action subset; source boxToFace; box {b(bx)};}}"
 w("system/topoSetDict", "dictionary", f"actions ( {act('esp', E)} {act('board', B)} );")
 w("system/createPatchDict", "dictionary", "pointSync false; patches (" + " ".join(f"{{name {k}; patchInfo {{type wall;}} constructFrom set; set {k};}}" for k in ("esp", "board")) + ");")
-S = (M.part["U1"]["x1"] - M.part["U1"]["x0"]) * (M.part["U1"]["y1"] - M.part["U1"]["y0"]) * 1e-6; qe, qb = .45 * P / S, .55 * P / (2 * .084 * .054 - S); k = 0.0262
+S = (M.part["U1"]["x1"] - M.part["U1"]["x0"]) * (M.part["U1"]["y1"] - M.part["U1"]["y0"]) * 1e-6; qe, qb = .27 * P / S, .73 * P / (2e-6 * M.B["w"] * M.B["h"] - S); k = 0.0262
 sch = "gradSchemes{default cellLimited Gauss linear 1;} divSchemes{default none; div(phi,U) bounded Gauss linearUpwind grad(U); div(phi,T) bounded Gauss upwind; div((nuEff*dev2(T(grad(U))))) Gauss linear;} laplacianSchemes{default Gauss linear corrected;} interpolationSchemes{default linear;} snGradSchemes{default corrected;} ddtSchemes{default steadyState;}"
 w("system/fvSchemes", "dictionary", sch)
 w("system/fvSolution", "dictionary", 'solvers{p_rgh{solver GAMG;smoother GaussSeidel;tolerance 1e-8;relTol 0.02;} "(U|T)"{solver PBiCGStab;preconditioner DILU;tolerance 1e-9;relTol 0.05;}} SIMPLE{nNonOrthogonalCorrectors 0;} relaxationFactors{fields{p_rgh 0.4;} equations{U 0.5;T 0.8;}}')

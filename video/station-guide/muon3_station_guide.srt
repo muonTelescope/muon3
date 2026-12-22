@@ -1,0 +1,167 @@
+1
+00:00:00,000 --> 00:00:04,640
+This is Muon3: a cosmic-ray muon detector made from three
+
+2
+00:00:04,640 --> 00:00:07,520
+scintillator tiles, one small circuit board,
+
+3
+00:00:07,520 --> 00:00:09,520
+and an old Android phone.
+
+4
+00:00:09,640 --> 00:00:11,580
+It has been designed and simulated,
+
+5
+00:00:11,580 --> 00:00:13,080
+but not built yet.
+
+6
+00:00:13,220 --> 00:00:15,000
+Here is how it goes together.
+
+7
+00:00:15,240 --> 00:00:18,940
+The frame is standard twenty-twenty aluminium extrusion.
+
+8
+00:00:18,980 --> 00:00:22,940
+The posts slide along the rails, so one design fits all twelve
+
+9
+00:00:22,940 --> 00:00:24,960
+tile shapes from the sPHENIX calorimeter.
+
+10
+00:00:24,960 --> 00:00:29,680
+Nineteen printed parts and thirty-three identical M5 screws
+
+11
+00:00:29,680 --> 00:00:31,640
+hold everything in place.
+
+12
+00:00:31,860 --> 00:00:35,920
+When a muon crosses a tile, it makes a flash of blue light.
+
+13
+00:00:36,000 --> 00:00:38,940
+A looped fiber catches some of it and carries it to a light
+
+14
+00:00:38,940 --> 00:00:42,540
+sensor, which sees about thirty-five photoelectrons.
+
+15
+00:00:42,680 --> 00:00:45,600
+A muon can cross several tiles in a row.
+
+16
+00:00:45,920 --> 00:00:47,860
+Noise usually hits just one.
+
+17
+00:00:47,880 --> 00:00:51,420
+The board measures seventy-nine by forty-six millimeters.
+
+18
+00:00:51,420 --> 00:00:54,940
+It has four layers, with every part on one side.
+
+19
+00:00:54,980 --> 00:00:57,900
+Each tile gets its own amplifier and comparator,
+
+20
+00:00:57,900 --> 00:01:01,600
+and there is no Wi-Fi or Bluetooth on board to disturb them.
+
+21
+00:01:01,600 --> 00:01:04,420
+The light sensors need up to eighty-four volts.
+
+22
+00:01:04,459 --> 00:01:07,880
+A boost converter makes it, a hardware limit stops it at about
+
+23
+00:01:07,880 --> 00:01:11,160
+ninety-one, and each tile has its own trim.
+
+24
+00:01:11,160 --> 00:01:14,140
+So keep the case closed whenever it is powered.
+
+25
+00:01:14,320 --> 00:01:17,660
+An RP2040 finds coincidences in hardware,
+
+26
+00:01:17,660 --> 00:01:20,900
+within about a hundred and twenty nanoseconds.
+
+27
+00:01:20,900 --> 00:01:23,340
+The firmware corrects the bias for temperature,
+
+28
+00:01:23,340 --> 00:01:27,060
+reads pressure, humidity and tilt, and saves a record every
+
+29
+00:01:27,060 --> 00:01:27,400
+minute.
+
+30
+00:01:27,400 --> 00:01:31,440
+Sixteen megabytes of flash hold twelve weeks.
+
+31
+00:01:31,540 --> 00:01:35,180
+One USB cable is designed to charge the phone and carry the
+
+32
+00:01:35,180 --> 00:01:35,920
+data.
+
+33
+00:01:35,920 --> 00:01:38,300
+The Android app still has to be written.
+
+34
+00:01:38,400 --> 00:01:41,660
+To calibrate a station, first check the board with its built-in
+
+35
+00:01:41,660 --> 00:01:42,899
+test pulses.
+
+36
+00:01:42,960 --> 00:01:46,500
+Then, with the tiles in the dark, scan the thresholds to find
+
+37
+00:01:46,500 --> 00:01:50,820
+the size of one photoelectron, and set each tile to ten.
+
+38
+00:01:50,820 --> 00:01:53,880
+We estimate about thirteen dollars per board at a hundred
+
+39
+00:01:53,880 --> 00:01:54,850
+pieces.
+
+40
+00:01:54,850 --> 00:01:57,970
+The circuit, the firmware and the frame are all in the
+
+41
+00:01:57,970 --> 00:01:59,009
+repository.
+
+42
+00:01:59,310 --> 00:02:02,770
+The next step is to build one, and measure it.

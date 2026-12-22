@@ -5,7 +5,7 @@
 ; One copy of `judge` (in_base = first gate pin): the first gate opens a window; every channel whose gate is up at the
 ;   end of it belongs to the event. It pushes one word per event: bit 0..2 = tile 0..2, so all 7 patterns are exclusive.
 ; A hit 140 to 250 ns late falls in the dead time: it is lost, and can push one empty word (0). Count those as a dead-time monitor.
-; Pins: HIT0..2 = GPIO 23, 21, 25; gates = GPIO 9, 10, 11 (nothing connected).
+; Pins: HIT0..2 = GPIO 23, 21, 25; gates = GPIO 6, 7, 8 (nothing connected).
 ; DMA moves the words to a ring in RAM, so counting does not depend on how busy the processor is.
 ;   C01 = n(011) + n(111), C12 = n(110) + n(111), C02 = n(101) + n(111), C012 = n(111), singles = sum of the patterns with that bit.
 

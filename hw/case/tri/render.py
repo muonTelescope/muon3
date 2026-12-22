@@ -1,12 +1,12 @@
 # Cycles renders of the 3-tile station (run on Chimera):
 #   blender -b --factory-startup --python hw/case/tri/render.py -- CASE_DIR BOARD_GLB OUTDIR [scale] [samples] [views]
-# CASE_DIR: STL parts + params.json from model.py. BOARD_GLB: kicad-cli pcb export glb. Views: hero, rear, open, exploded, family, board, boardtop.
+# CASE_DIR: STL parts + params.json from model.py. BOARD_GLB: kicad-cli pcb export glb --user-origin 50x50mm. Views: hero, rear, open, exploded, family, board, boardtop.
 # family needs CASE_DIR01 … CASE_DIR12 next to CASE_DIR (model.py TILE=n OUT=dir).
 import bpy, json, math, os, sys
 from mathutils import Vector, Matrix
 a = sys.argv[sys.argv.index("--") + 1:]; CASE, GLB, OUT = a[:3]; SCALE = float(a[3]) if len(a) > 3 else 1; SAMP = int(a[4]) if len(a) > 4 else 128
 VIEWS = (a[5] if len(a) > 5 else "hero,rear,open,exploded,family,board,boardtop").split(","); P = json.load(open(CASE + "/params.json")); mm = 0.001; os.makedirs(OUT, exist_ok=True)
-CX, CZ, L = P["CX"], P["CZ"], P["L"]
+CX, CZ, L, W, H = P["CX"], P["CZ"], P["L"], P["W"], P["H"]
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"
     pr = bpy.context.preferences.addons["cycles"].preferences
@@ -49,10 +49,10 @@ def board(place=None):
             if o.parent is None: o.matrix_world = place @ o.matrix_world
     return new
 # board x -> -x, board up (y down negative in the GLB) -> +z, board normal -> +y; GLB: x 0..W, y -H..0, z 0 = underside
-def place(dy=0): return Matrix.Translation(((CX + 42) * mm, (P["YB"] + dy) * mm, (CZ + 27) * mm)) @ Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+def place(dy=0): return Matrix.Translation(((CX + W / 2) * mm, (P["YB"] + dy) * mm, (CZ + H / 2) * mm)) @ Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 def cable(i, dy, m):   # coax: SiPM cap -> behind the tiles -> slot in the case base -> jack
-    z, jx = P["zt"][i], P["jacks"][i]; cu = bpy.data.curves.new("c", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = .57 * mm; s = cu.splines.new("NURBS"); zs, sx, yb = CZ + 33, min(jx, CX + 16 - 3 * i), P["Y0"] - 13
-    pts = [(P["COUP"], L + 9, z), (P["COUP"], L + 15, z), (sx, yb, z + (zs - z) * .35), (sx, yb, zs - (6 if zs > z else -6)), (sx, P["Y0"] - 4, zs), (sx, P["YB"] + 3 + dy, zs), (jx, P["YT"] + 2.0 + dy, CZ + 28), (jx, P["YT"] + 1.6 + dy, CZ + 24.5)]
+    z, jx = P["zt"][i], P["jacks"][i]; cu = bpy.data.curves.new("c", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = .57 * mm; s = cu.splines.new("NURBS"); zs, sx, yb = CZ + H / 2 + 6, min(jx, CX + 16 - 3 * i), P["Y0"] - 13
+    pts = [(P["COUP"], L + 9, z), (P["COUP"], L + 15, z), (sx, yb, z + (zs - z) * .35), (sx, yb, zs - (6 if zs > z else -6)), (sx, P["Y0"] - 4, zs), (sx, P["YB"] + 3 + dy, zs), (jx, P["YT"] + 2.0 + dy, CZ + H / 2 + 1), (jx, P["YT"] + 1.6 + dy, CZ + H / 2 - 3)]
     s.points.add(len(pts) - 1); [setattr(p, "co", (*(Vector(q) * mm), 1)) for p, q in zip(s.points, pts)]; s.use_endpoint_u = True; s.order_u = 3; o = bpy.data.objects.new("coax", cu); bpy.context.scene.collection.objects.link(o); cu.materials.append(m)
 def mats(): return dict(glass=mat("glass", (.012, .012, .014), .12, 0, 1, .6), pla=mat("abs", (.035, .04, .05), .55), acc=mat("abs2", (.93, .36, .06), .5), alu=mat("alu", (.78, .79, .81), .32, 1), zinc=mat("zinc", (.45, .46, .48), .4, 1), vin=mat("vinyl", (.012, .012, .014), .28, 0, 1, .4), brass=mat("m3", (.6, .61, .64), .3, 1), coax=mat("coax", (.75, .75, .78), .4), scr=mat("screw", (.10, .10, .11), .35, 1))
 def screw(x, y, z, r, h, m, ax="y"): bpy.ops.mesh.primitive_cylinder_add(radius=r * mm, depth=h * mm, location=(x * mm, y * mm, z * mm), rotation=(math.pi / 2, 0, 0) if ax == "y" else (0, 0, 0)); bpy.context.object.data.materials.append(m)
@@ -67,7 +67,7 @@ def phone(m, D):       # body, screen image (CASE/screen.png), charging cable to
         x = bpy.data.materials.new("screen"); x.use_nodes = True; N = x.node_tree; t = N.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(f); q = N.nodes["Principled BSDF"]; q.inputs["Roughness"].default_value = .12; q.inputs["Base Color"].default_value = (.01, .01, .01, 1)
         N.links.new(t.outputs["Color"], q.inputs["Emission Color"]); q.inputs["Emission Strength"].default_value = .9; o.data.materials.append(x)
     if D(0, 1, 0)[1]: return
-    y, x0, zr, pz = p["y"] - p["d"] / 2, p["x"] + 21, P["ZB"] + 4, CZ - 27 - 12; cu = bpy.data.curves.new("usb", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 1.7 * mm; s = cu.splines.new("NURBS"); yt = P["YT"] + 1.7
+    y, x0, zr, pz = p["y"] - p["d"] / 2, p["x"] + 21, P["ZB"] + 4, CZ - H / 2 - 12; cu = bpy.data.curves.new("usb", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 1.7 * mm; s = cu.splines.new("NURBS"); yt = P["YT"] + 1.7
     pts = [(p["x"], y, p["z"] - 6), (p["x"], y, p["z"] - 26), (p["x"] + 6, y, zr - 8), (x0, y + 4, zr), (x0, P["YF"] - 8, zr), (x0 + 6, 40, zr), (P["port"], 140, zr), (P["port"], P["YR"] + 10, zr), (P["port"], yt, zr + 2), (P["port"], yt, zr + 26), (P["port"], yt, pz - 8)]
     s.points.add(len(pts) - 1); [setattr(a, "co", (*(Vector(q) * mm), 1)) for a, q in zip(s.points, pts)]; s.use_endpoint_u = True; s.order_u = 3; o = bpy.data.objects.new("usb", cu); bpy.context.scene.collection.objects.link(o); cu.materials.append(m["coax"])
     for q in ((p["x"], y, p["z"] - 6), (P["port"], yt, pz - 6)): bpy.ops.mesh.primitive_cube_add(size=1, location=Vector(q) * mm); o = bpy.context.object; o.scale = (11.5 * mm, 6.2 * mm, 17 * mm); o.data.materials.append(m["coax"]); bv = o.modifiers.new("b", "BEVEL"); bv.width = 1.6 * mm; bv.segments = 3
@@ -108,6 +108,6 @@ if __name__ == "__main__":
         if v in ("hero", "phone", "rear", "open", "exploded"): station(v)
         elif v == "family": family()
         else:
-            sc = reset(); board(); c = (.042, -.027, .001); studio(sc, c, .17, -.004)
+            sc = reset(); board(); c = (W / 2 * mm, -H / 2 * mm, .001); studio(sc, c, .17, -.004)
             if v == "board": shoot(sc, "board", c, 205, 38, .19, 58)
-            else: shoot(sc, "board_top", c, 0, 90, .4, res=(2000, 1300), ortho=.0885)
+            else: shoot(sc, "board_top", c, 0, 90, .4, res=(2000, 1300), ortho=(W + 4.5) * mm)

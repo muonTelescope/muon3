@@ -14,17 +14,18 @@ def jlc_place(f, p):                     # position and rotation at which JLC's 
     if "U.FL" in poly: e = [("2" if n != "1" else n, x, y) for n, x, y in e]
     if "JST_SH" in poly: e = [("MP" if n not in "1234" else n, x, y) for n, x, y in e]
     if poly.startswith("USB_C"): from_ = {v: k for k, t in SPECIAL[poly][1].items() for v in t}; mine = [("SH" if n == "SH" else from_.get(n, n), x, y) for n, x, y in mine]; e = [("SH" if n in ("13", "14") else n, x, y) for n, x, y in e]
-    if poly.startswith("microSD"): from_ = {"CD": "9"}; mine = [(from_.get(n, n), x, y) for n, x, y in mine if n != "SH"]
     names = {m[0] for m in mine} & {q[0] for q in e}; mine = [m for m in mine if m[0] in names]; e = [q for q in e if q[0] in names]; (ax, ay), (bx, by), best = cen(mine), cen(e), []
     for r in (0, 90, 180, 270):
         c, s = round(math.cos(math.radians(r))), round(math.sin(math.radians(r))); R = lambda x, y: (x * c + y * s, -x * s + y * c); E = [(n, *R(x - bx, y - by)) for n, x, y in e]
         best.append((sum(min(math.hypot(x - ax - ex, y - ay - ey) for m, ex, ey in E if m == n) for n, x, y in mine) / len(mine), r, ax - R(bx, by)[0], ay - R(bx, by)[1]))
     err, r, x, y = min(best); return x, y, r, round(err, 2) if len(names) > 1 else None
+def gerbers(pcb, g, z):                 # origin at the board's lower left corner, the same as cpl.csv
+    subprocess.run([CLI, "pcb", "export", "gerbers", "--no-x2", "--subtract-soldermask", "--use-drill-file-origin", "-l", "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.SilkS,B.SilkS,Edge.Cuts", "-o", g, pcb], check=True, capture_output=True)
+    subprocess.run([CLI, "pcb", "export", "drill", "--drill-origin", "plot", "--excellon-separate-th", "--excellon-oval-format", "alternate", "-o", g + "/", pcb], check=True, capture_output=True)
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf: [zf.write(f, os.path.basename(f)) for f in sorted(glob.glob(g + "/*")) if not f.endswith(".gbrjob")]   # JLC reads the layer from the Protel extension
 def main():
     b = K.LoadBoard(PCB); shutil.rmtree(G, ignore_errors=True); os.makedirs(G)
-    subprocess.run([CLI, "pcb", "export", "gerbers", "--no-protel-ext", "-l", "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.SilkS,B.SilkS,Edge.Cuts", "-o", G, PCB], check=True, capture_output=True)
-    subprocess.run([CLI, "pcb", "export", "drill", "--excellon-separate-th", "-o", G + "/", PCB], check=True, capture_output=True)
-    with zipfile.ZipFile(OUT + "/muon3-tri-gerbers.zip", "w", zipfile.ZIP_DEFLATED) as z: [z.write(f, os.path.basename(f)) for f in sorted(glob.glob(G + "/*"))]
+    gerbers(PCB, G, OUT + "/muon3-tri-gerbers.zip")
     lines, cpl, parts, bad = {}, [], [], []
     for f in b.GetFootprints():
         r = f.GetReference(); p = P.get(r); x, y = xy(f.GetPosition())

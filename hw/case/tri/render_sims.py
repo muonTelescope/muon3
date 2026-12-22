@@ -45,7 +45,7 @@ def photons():
     x, y, z = d["sipm_at"]; bpy.ops.mesh.primitive_cube_add(size=1, location=(x * mm, y * mm, z * mm)); o = bpy.context.object; o.scale = (3 * mm, 1.5 * mm, 3 * mm); o.data.materials.append(glow("sp", (1, .9, .5), 2))
     c = (.060, .098, 0); dark(sc, c, .3, -.05, .08, 1.3); shoot(sc, "sim_photons", (.062, .100, -.004), 58, 38, .42, 60)
 def heat(k="worst"):
-    sc = reset(); new = board(); tex(bpy.data.materials["mask"], f"{D}/heat_{k}.png", 84, 54, 0, 0, .55); bpy.data.materials["mask"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 1; c = (.042, -.027, .001); studio(sc, c, .17, -.004); sc.world.node_tree.nodes["Background"].inputs[1].default_value = .18
+    sc = reset(); new = board(); tex(bpy.data.materials["mask"], f"{D}/heat_{k}.png", W, H, 0, 0, .55); bpy.data.materials["mask"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 1; c = (W / 2 * mm, -H / 2 * mm, .001); studio(sc, c, .17, -.004); sc.world.node_tree.nodes["Background"].inputs[1].default_value = .18
     for o in sc.objects:
         if o.type == "LIGHT": o.data.energy *= .45
     shoot(sc, "sim_heat_" + k, c, 205, 42, .19, 58)
@@ -64,5 +64,5 @@ def air():
 def radio():
     sc = reset(); d = load("radio"); board(); Z = d["z"]; ny, nx = len(Z), len(Z[0]); V = [((d["x0"] + (d["x1"] - d["x0"]) * i / (nx - 1)) * mm, -(d["y0"] + (d["y1"] - d["y0"]) * j / (ny - 1)) * mm, (9 + 22 * (Z[j][i] + 60) / 60) * mm) for j in range(ny) for i in range(nx)]
     me = bpy.data.meshes.new("E"); me.from_pydata(V, [], [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(ny - 1) for i in range(nx - 1)]); o = bpy.data.objects.new("E", me); sc.collection.objects.link(o); [setattr(p, "use_smooth", True) for p in me.polygons]
-    m = mat("E", (1, 1, 1), .35, 0, .62); tex(m, D + "/radio.png", d["x1"] - d["x0"], d["y1"] - d["y0"], d["x0"], d["y0"], .9); me.materials.append(m); c = (.042, -.027, .010); dark(sc, c, .2, -.004, .3, 3.5); shoot(sc, "sim_radio", c, 215, 40, .33, 58)
+    m = mat("E", (1, 1, 1), .35, 0, .62); tex(m, D + "/radio.png", d["x1"] - d["x0"], d["y1"] - d["y0"], d["x0"], d["y0"], .9); me.materials.append(m); c = (W / 2 * mm, -H / 2 * mm, .010); dark(sc, c, .2, -.004, .3, 3.5); shoot(sc, "sim_radio", c, 215, 40, .33, 58)
 for v in VIEWS: {"muons": muons, "photons": photons, "heat": heat, "air": air, "radio": radio}[v]()

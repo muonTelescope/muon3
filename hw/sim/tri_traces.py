@@ -4,9 +4,9 @@ import json, math, os, sys
 import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as sl
 os.environ["BOARD"] = "tri"; import bench_traces as S
 B, DX = S.B, 0.2; NX, NY = round(B["w"] / DX), round(B["h"] / DX); X, Y = np.meshgrid((np.arange(NX) + .5) * DX, (np.arange(NY) + .5) * DX); RS = [4.9e-4, 9.8e-4, 9.8e-4, 4.9e-4]
-# source part, then peak amps by reference [datasheet typ/max; RP2040 100 mA, SD card 100 mA, phone at its 1.5 A offer and at the 2.2 A limit]
+# source part, then peak amps by reference [datasheet typ/max; RP2040 100 mA, flash 25 mA, phone at its 1.5 A offer and at the 2.2 A limit]
 U = lambda *l: [p["ref"] for p in B["parts"] if p["lcsc"] in l]
-def loads(phone): return {"5V": ("J1", {"U6": phone, "U2": .22, "U3": .02, "U10": .14}), "PHONE_5V": ("U6", {"J9": phone}), "3V3": ("U2", {"U1": .10, "J6": .10, "U4": .025, "U7": .001, "U8": .001, "U9": .001}),
+def loads(phone): return {"5V": ("J1", {"U6": phone, "U2": .22, "U3": .02, "U10": .14}), "PHONE_5V": ("U6", {"J9": phone}), "3V3": ("U2", {"U1": .10, "U4": .025, "U7": .001, "U8": .001, "U9": .001}),
     "3V3A": ("U3", {**{r: .0028 for r in U("C157721")}, **{r: .0011 for r in U("C20613263")}, "U1": .001, "U11": .0003})}
 def inside(poly, x=X, y=Y):
     P = np.asarray(poly); m = np.zeros(x.shape, bool); a = P[-1]
@@ -43,9 +43,10 @@ def solve(net, src, load):
     pk = [np.unravel_index(np.argmax(jd[l]), jd[l].shape) for l in range(4)]; l = int(np.argmax([jd[l][pk[l]] for l in range(4)]))
     return dict(drop_mV={r: round(float(1e3 * v[idx[0][pads[r]][idx[0][pads[r]] >= 0]].max()), 1) for r in load}, peak_A_per_mm=round(float(jd[l][pk[l]]), 1), at=[l, round(float(pk[l][1] * DX), 1), round(float(pk[l][0] * DX), 1)], hottest_via_A=[round(float(z), 2) for z in vmax])
 if __name__ == "__main__":
-    S.AGGR.update({"SD_": 3.3, "SCL": 3.3, "SDA": 3.3, "NTC": 0.0, "INJ": 3.3, "HV_PWM": 3.3, "HV_CT": .5, "HV_IPK": .3, "VPWM": 3.3, "QCK": 3.3, "QD": 3.3, "QSS": 3.3, "UDM": 3.3, "UDP": 3.3, "PDM": 3.3, "PDP": 3.3, "PHONE_EN": 0, "X": 3.3})
+    S.AGGR.update({"SCL": 3.3, "SDA": 3.3, "NTC": 0.0, "INJ": 3.3, "HV_PWM": 3.3, "HV_CT": .5, "HV_IPK": .3, "VPWM": 3.3, "QCK": 3.3, "QD": 3.3, "QSS": 3.3, "UDM": 3.3, "UDP": 3.3, "PDM": 3.3, "PDP": 3.3, "PHONE_EN": 0, "X": 3.3, "TRIM": 3.3, "TRIMF": 0, "TRIME": 0, "HV_DRV": 5.0, "HV_STOP": 5.0})
     S.INJ_NODE_PF = S.inj_node_pf() - 1.0
     res = {"ir": {f"{n} @ phone {a} A": solve(n, *loads(a)[n]) for a, L in ((1.5, ("5V", "PHONE_5V", "3V3", "3V3A")), (2.2, ("5V", "PHONE_5V"))) for n in L}, "xtalk": S.xtalk()}; json.dump(res, open(os.path.join(S.OUT, "traces.json"), "w"), indent=1)
     for n, r in res["ir"].items(): print(n, r)
     print("SIG length mm", {n: round(sum(math.dist(t["a"], t["b"]) for t in B["tracks"] if t["net"] == n), 1) for n in ("SIG0", "SIG1", "SIG2")})
+    print("crosstalk screen:", sum(S.victim_gain(t["net"]) > 0 for t in B["tracks"]), "victim and", sum(S.swing(t["net"]) > 0 for t in B["tracks"]), "aggressor segments,", len(res["xtalk"]), "coupled pairs")
     for r in res["xtalk"][:12]: print(r["victim"], "<-", r["aggressor"], r["Cm_fF"], "fF", r["swing_V"], "V", r["pe"], "pe", r["where"])
