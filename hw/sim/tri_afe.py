@@ -105,12 +105,36 @@ meas ac f3 when h=0.7071 fall=1
     return dict(amp=amp, td=td, cf=cf, peak_db=20 * math.log10(m["zp"] / m["z0"]), f3_mhz=m.get("f3", 0) / 1e6)
 
 def logic(dt, n0=36, n1=36, n2=36):
-    """All three channels plus the 74LVC08 (tpd 4.3 ns max at 3.3 V): width of each coincidence pulse when tile 1 lags by dt ns."""
+    """All three channels and an ideal AND: width of each coincidence pulse when tile 1 lags by dt ns."""
     L = lib() + f"X0 h0 t0 CH N={n0} VTH=1.467\nX1 h1 t1 CH N={n1} VTH=1.467 T0={200+dt}n\nX2 h2 t2 CH N={n2} VTH=1.467\n"
     for o, a, b in (("c01", "h0", "h1"), ("c12", "h1", "h2"), ("c02", "h0", "h2"), ("c012", "o01", "h2")):
         L += f"B{o} i{o} 0 V = 0.825*(1+tanh(8*(v({a})-1.65)))*(1+tanh(8*(v({b})-1.65)))\nR{o} i{o} o{o[1:]} 1k\nC{o} o{o[1:]} 0 6p\n"
     m = ng(L + ".control\ntran 1n 3u 0 1n\n" + "".join(f"meas tran r{o} when v(o{o})=1.65 rise=1\nmeas tran f{o} when v(o{o})=1.65 fall=last\n" for o in ("01", "12", "02", "012")) + ".endc\n.end\n", f"logic_{dt}_{n0}_{n1}_{n2}")
     return dict(dt=dt, npe=(n0, n1, n2), **{o: round(1e9 * (m.get("f" + o, 0) - m.get("r" + o, 0)), 1) for o in ("01", "12", "02", "012")})
+
+def thresh(duty, f=30e3, v33=3.3, v33a=3.3):
+    """PWM threshold of the KiCad station: 3.3k, 1u, 6.8k into the comparator node (1k from VREF, 100n). Level, ripple and settling."""
+    m = ng(f"""Vp p 0 PULSE(0 {v33} 0 10n 10n {max(duty, 1e-4)/f} {1/f})
+Va a 0 {v33a}
+R1 a d 12k
+R2 d 0 10k
+Cd d 0 1u
+Ebuf vref 0 d 0 1
+Ra p m 3.3k
+Cm m 0 1u
+Rb m vt 6.8k
+Rv vref vt 1k
+Cv vt 0 100n
+.control
+tran 1u 120m 0 1u uic
+meas tran mvr avg v(vref) from=110m to=120m
+meas tran mvt avg v(vt) from=110m to=120m
+meas tran rip pp v(vt) from=115m to=120m
+meas tran v60 avg v(vt) from=59m to=60m
+.endc
+.end
+""", f"thresh_{duty}_{v33}_{v33a}".replace(".", "_"))
+    return dict(duty=duty, v33=v33, v33a=v33a, vref=m["mvr"], below_mv=1e3 * (m["mvr"] - m["mvt"]), ripple_uv=1e6 * m["rip"], left_at_60ms_mv=1e3 * abs(m["v60"] - m["mvt"]))
 
 def bias(duty, k=1.0, rb=18e3, v33=3.3):
     """MC34063 boost with the tri board's PWM trim: averaged PWM value plus the real 19.5 kHz square wave for the ripple."""
@@ -149,6 +173,7 @@ if __name__ == "__main__":
         "cable": [X.submit(pulse, 1, "GS8051", td) for td in ("0.5n", "1n", "2.5n", "5n", "10n")],
         "ac": [X.submit(ac, a, td, cf) for a, td, cf in (("GS8051", "1n", CF), ("GS8051", "2.5n", CF), ("GS8051", "10n", CF), ("OPA356", "1n", CF))],
         "logic": [X.submit(logic, dt) for dt in (0, 20, 100, 200, 300, 400)] + [X.submit(logic, 0, 15, 36, 100), X.submit(logic, 0, 6, 100, 6)],
+        "threshold": [X.submit(thresh, d) for d in (0, .1, .2, .29, .4)] + [X.submit(thresh, .29, 30e3, 3.333, 3.267)],
         "bias": [X.submit(bias, d) for d in (0, 0.25, 0.5, 0.75, 1)],
     }
     for k, v in fs.items(): R[k] = [f.result() for f in v]

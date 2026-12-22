@@ -73,6 +73,17 @@ def coverage():
         X, Y = np.meshgrid(xc[i0:i1], yc[j0:j1])
         m = Path(P).contains_points(np.c_[X.ravel(), Y.ravel()]).reshape(X.shape)
         for L in {"top": [0], "bottom": [3], "multi": [0, 1, 2, 3]}[p["layer"]]: cov[L, j0:j1, i0:i1] |= m
+    if "pours" in B:                                        # KiCad boards carry the filled pours of every layer
+        for z in B["pours"]:                                # even-odd scanline fill: toggle at every outline crossing, then run along the row
+            t = np.zeros((ny, nx + 1), np.int32)
+            for poly in [z["poly"], *z["holes"]]:
+                a = poly[-1]
+                for b in poly:
+                    r = np.arange(max(0, math.ceil(min(a[1], b[1]) / FINE - .5)), min(ny, math.ceil(max(a[1], b[1]) / FINE - .5)))
+                    if len(r): np.add.at(t, (r, np.clip(np.ceil((a[0] + (yc[r] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) / FINE - .5).astype(int), 0, nx)), 1)
+                    a = b
+            cov[z["layer"]] |= np.cumsum(t, axis=1)[:, :nx] % 2 == 1
+        k = int(round(DX / FINE)); return cov.reshape(4, ny // k, k, nx // k, k).mean(axis=(2, 4))
     # L2: GND plane 0.3 mm in from the edge, antipads 0.2 mm round non-GND vias, no copper under the antenna
     X, Y = np.meshgrid(xc, yc)
     l2 = (X > 0.3) & (X < W - 0.3) & (Y > 0.3) & (Y < H - 0.3)
@@ -107,7 +118,7 @@ def board_solve(G, q):
 
 def heat_box(ref):
     """Grid slice (j0, j1, i0, i1) where a part's heat enters the board: its body, minus the ESP32 module's antenna overhang."""
-    pt = PARTS[ref]; x1 = min(pt["x1"], B["antenna"]["x0"]) if ref == "U1" else pt["x1"]
+    pt = PARTS[ref]; x1 = min(pt["x1"], B["antenna"]["x0"]) if ref == "U1" and B["antenna"] else pt["x1"]
     i0 = int(pt["x0"] / DX); j0 = int(pt["y0"] / DX)
     return j0, max(j0 + 1, int(math.ceil(pt["y1"] / DX))), i0, max(i0 + 1, int(math.ceil(x1 / DX)))
 

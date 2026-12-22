@@ -9,3 +9,5 @@ parts/*/datasheet*.pdf
 parts/*/datasheet.txt
 parts/*/model.step
 parts/*/model.obj
+*.kicad_prl
+*-backups/

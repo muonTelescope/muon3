@@ -38,7 +38,7 @@ def board(place=None):
     for o in new:
         if o.type != "MESH": continue
         n = (o.data.name + " " + o.name).lower()
-        if n.startswith("muon3"):
+        if n.startswith(("muon3", "station")):
             k = "mask" if "soldermask" in n else "silk" if "silk" in n else "copper" if "copper" in n else "pad" if "_pad" in n else "via" if "_via" in n else "body"; o.data.materials.clear(); o.data.materials.append(MK[k])
         else:
             for s in o.material_slots:
@@ -54,8 +54,23 @@ def cable(i, dy, m):   # coax: SiPM cap -> behind the tiles -> slot in the case 
     z, jx = P["zt"][i], P["jacks"][i]; cu = bpy.data.curves.new("c", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = .57 * mm; s = cu.splines.new("NURBS"); zs, sx, yb = CZ + 33, min(jx, CX + 16 - 3 * i), P["Y0"] - 13
     pts = [(P["COUP"], L + 9, z), (P["COUP"], L + 15, z), (sx, yb, z + (zs - z) * .35), (sx, yb, zs - (6 if zs > z else -6)), (sx, P["Y0"] - 4, zs), (sx, P["YB"] + 3 + dy, zs), (jx, P["YT"] + 2.0 + dy, CZ + 28), (jx, P["YT"] + 1.6 + dy, CZ + 24.5)]
     s.points.add(len(pts) - 1); [setattr(p, "co", (*(Vector(q) * mm), 1)) for p, q in zip(s.points, pts)]; s.use_endpoint_u = True; s.order_u = 3; o = bpy.data.objects.new("coax", cu); bpy.context.scene.collection.objects.link(o); cu.materials.append(m)
-def mats(): return dict(pla=mat("abs", (.035, .04, .05), .55), acc=mat("abs2", (.93, .36, .06), .5), alu=mat("alu", (.78, .79, .81), .32, 1), zinc=mat("zinc", (.45, .46, .48), .4, 1), vin=mat("vinyl", (.012, .012, .014), .28, 0, 1, .4), brass=mat("m3", (.6, .61, .64), .3, 1), coax=mat("coax", (.75, .75, .78), .4), scr=mat("screw", (.10, .10, .11), .35, 1))
+def mats(): return dict(glass=mat("glass", (.012, .012, .014), .12, 0, 1, .6), pla=mat("abs", (.035, .04, .05), .55), acc=mat("abs2", (.93, .36, .06), .5), alu=mat("alu", (.78, .79, .81), .32, 1), zinc=mat("zinc", (.45, .46, .48), .4, 1), vin=mat("vinyl", (.012, .012, .014), .28, 0, 1, .4), brass=mat("m3", (.6, .61, .64), .3, 1), coax=mat("coax", (.75, .75, .78), .4), scr=mat("screw", (.10, .10, .11), .35, 1))
 def screw(x, y, z, r, h, m, ax="y"): bpy.ops.mesh.primitive_cylinder_add(radius=r * mm, depth=h * mm, location=(x * mm, y * mm, z * mm), rotation=(math.pi / 2, 0, 0) if ax == "y" else (0, 0, 0)); bpy.context.object.data.materials.append(m)
+def phone(m, D):       # body, screen image (CASE/screen.png), charging cable to the phone port under the case
+    p = P.get("phone")
+    if not p: return
+    b = stl("phone", m["glass"], D(0, -120, 0)); md = b.modifiers.new("b", "BEVEL"); md.width = 1.1 * mm; md.segments = 4; md.limit_method = "ANGLE"; dy = D(0, -120, 0)
+    for n in ("phone_foot", "phone_hook"): stl(n, m["acc"], D(0, -70, 0))
+    f = f"{CASE}/screen.png"
+    if os.path.exists(f):
+        bpy.ops.mesh.primitive_plane_add(size=1, location=((p["x"] + dy[0]) * mm, (p["y"] - p["d"] - .06 + dy[1]) * mm, (p["z"] + p["h"] / 2 + p["sdz"] + dy[2]) * mm), rotation=(math.pi / 2, 0, 0)); o = bpy.context.object; o.scale = (p["sw"] * mm, p["sh"] * mm, 1)
+        x = bpy.data.materials.new("screen"); x.use_nodes = True; N = x.node_tree; t = N.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(f); q = N.nodes["Principled BSDF"]; q.inputs["Roughness"].default_value = .12; q.inputs["Base Color"].default_value = (.01, .01, .01, 1)
+        N.links.new(t.outputs["Color"], q.inputs["Emission Color"]); q.inputs["Emission Strength"].default_value = .9; o.data.materials.append(x)
+    if D(0, 1, 0)[1]: return
+    y, x0, zr, pz = p["y"] - p["d"] / 2, p["x"] + 21, P["ZB"] + 4, CZ - 27 - 12; cu = bpy.data.curves.new("usb", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 1.7 * mm; s = cu.splines.new("NURBS"); yt = P["YT"] + 1.7
+    pts = [(p["x"], y, p["z"] - 6), (p["x"], y, p["z"] - 26), (p["x"] + 6, y, zr - 8), (x0, y + 4, zr), (x0, P["YF"] - 8, zr), (x0 + 6, 40, zr), (P["port"], 140, zr), (P["port"], P["YR"] + 10, zr), (P["port"], yt, zr + 2), (P["port"], yt, zr + 26), (P["port"], yt, pz - 8)]
+    s.points.add(len(pts) - 1); [setattr(a, "co", (*(Vector(q) * mm), 1)) for a, q in zip(s.points, pts)]; s.use_endpoint_u = True; s.order_u = 3; o = bpy.data.objects.new("usb", cu); bpy.context.scene.collection.objects.link(o); cu.materials.append(m["coax"])
+    for q in ((p["x"], y, p["z"] - 6), (P["port"], yt, pz - 6)): bpy.ops.mesh.primitive_cube_add(size=1, location=Vector(q) * mm); o = bpy.context.object; o.scale = (11.5 * mm, 6.2 * mm, 17 * mm); o.data.materials.append(m["coax"]); bv = o.modifiers.new("b", "BEVEL"); bv.width = 1.6 * mm; bv.segments = 3
 def parts(m, X=False, lid=True, off=(0, 0, 0), fine=True):   # everything of one station; X: exploded
     o = Vector(off); D = lambda *v: tuple(o + Vector(v if X and v else (0, 0, 0)))
     for n in P["frame"]:
@@ -67,6 +82,7 @@ def parts(m, X=False, lid=True, off=(0, 0, 0), fine=True):   # everything of one
     stl("case_base", m["pla"], D(0, 105, 0)); lid and stl("lid", m["acc"], D(0, 200, 0))
     for i in range(3): stl(f"tile_{i}", m["vin"], D()); stl(f"coupler_{i}", m["brass"], D())
     if not fine: return
+    phone(m, D)
     for c, x in P["PX"].items():
         for z in P["zt"]: screw(x + o.x, (-.9 if c[0] == "f" else L + .9) + o.y + (0 if not X else -34 if c[0] == "f" else 34), z + 15, 4.6, 2.4, m["scr"])
     for x, z in P["holes"]: screw(x + o.x, (P["YL"] if lid else P["YT"]) + 1.5 + (225 if X else 0) + o.y, z, 2.75, 3, m["brass"])
@@ -75,7 +91,8 @@ def station(view):
     if op: board(place(145 if X else 0))
     if view == "open": [cable(i, 0, m["coax"]) for i in range(3)]
     c = (P["RX"] * mm, 98 * mm, 66 * mm); studio(sc, c, .42, (P["Z0"] - .2 - (45 if X else 0)) * mm)
-    if view == "hero": shoot(sc, "hero", c, 148, 22, .95, 60)
+    if view == "hero": shoot(sc, "hero", (c[0], c[1] - .015, .064), 205, 18, 1.0, 60)
+    if view == "phone": shoot(sc, "phone", (P["phone"]["x"] * mm, -.04, .070), 200, 10, .62, 60, (1500, 1700))
     if view == "rear": shoot(sc, "rear", c, 32, 20, .95, 60)
     if view == "open": shoot(sc, "open", (CX * mm, .21, .070), 22, 16, .50, 60)
     if view == "exploded": shoot(sc, "exploded", (P["RX"] * mm, .165, .030), 56, 24, 1.38, 60, (2400, 1350))
@@ -88,7 +105,7 @@ def family():   # all 12 tile shapes in the same frame
     cx = max(x) / 2 - 45; c = (cx * mm, -.33, .06); studio(sc, c, 1.25, (P["Z0"] - .2) * mm); shoot(sc, "family", (cx * mm, -.36, .0), 180, 36, 3.55, 60, (2400, 1300))
 if __name__ == "__main__":
     for v in VIEWS:
-        if v in ("hero", "rear", "open", "exploded"): station(v)
+        if v in ("hero", "phone", "rear", "open", "exploded"): station(v)
         elif v == "family": family()
         else:
             sc = reset(); board(); c = (.042, -.027, .001); studio(sc, c, .17, -.004)

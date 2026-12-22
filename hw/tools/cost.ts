@@ -19,25 +19,19 @@ export const FEES = {
 
 type Order = { name: string; pcbs: number; assembled: number; dest: "EU" | "US"; ship: number };
 
+async function station() {
+  const dir = new URL("../out/tri/", import.meta.url), b = await Bun.file(new URL("board.json", dir)).json(), csv = await Bun.file(new URL("bom.csv", dir)).text();
+  const lines = new Map<string, { lcsc: string; mpn: string; refs: string[] }>(); let placements = 0;
+  for (const r of csv.trim().split(/\r?\n/).slice(1)) { const [, mpn, refs, , lcsc] = r.match(/^([^,]*),("[^"]*"|[^,]*),([^,]*),(.*)$/)!; const R = refs.replaceAll('"', "").split(","); placements += R.length; lines.set(lcsc, { lcsc, mpn, refs: R }); }
+  const fitted = new Set([...lines.values()].flatMap(l => l.refs));
+  const pads = b.pads.filter((p: any) => fitted.has(p.ref)).filter((p: any, i: number, a: any[]) => a.findIndex(q => q.ref === p.ref && q.x === p.x && q.y === p.y) === i);   // USB-C pads carry two pin names
+  return { W: b.w, H: b.h, LAYERS: [0, 1, 2, 3], lines, joints: pads.length, tht: 0, bottomSide: false, placements };   // USB shell tabs are soldered in the same reflow (paste in hole)
+}
+
 async function main() {
-  const B = process.env.BOARD ? `../src/${process.env.BOARD}` : "../src"; // BOARD=tri: the 3-channel board
-  const { build } = await import(`${B}/design.ts`);
-  const { W, H } = await import(`${B}/floorplan.ts`);
-  const { LAYERS } = await import("../src/board.ts");
+  // The station board comes from KiCad (kicad/export.py -> out/tri/bom.csv, board.json).
+  const { W, H, LAYERS, lines, joints, tht, bottomSide, placements } = await station();
   const area = Number(process.env.AREA_CM2 ?? (W * H) / 100);
-  const c = await build();
-  const lines = new Map<string, { lcsc: string; mpn: string; refs: string[] }>();
-  for (const p of c.parts) {
-    if (p.lcsc === "TP" || (p as any).dnp || /DNP/.test(p.value)) continue;
-    const l = lines.get(p.lcsc) ?? { lcsc: p.lcsc, mpn: p.value, refs: [] };
-    l.refs.push(p.ref); lines.set(p.lcsc, l);
-  }
-  let joints = 0, tht = 0, bottomSide = false;
-  for (const p of c.parts) {
-    joints += p.info.footprint.pads.length;
-    tht += p.info.footprint.pads.filter(q => q.layer === "multi" && !/TYPE-C/.test(p.info.mpn)).length;
-    if (p.info.footprint.pads.some(q => q.layer === "bottom" && !q.nopaste)) bottomSide = true;
-  }
   const hits = new Map<string, Awaited<ReturnType<typeof search>>[number] | undefined>();
   for (const l of lines.values()) hits.set(l.lcsc, (await search(l.lcsc)).find(x => "C" + x.lcsc === l.lcsc));
   const extended = [...lines.values()].filter(l => { const h = hits.get(l.lcsc); return !h?.is_basic && !h?.is_preferred; }).length;
@@ -64,7 +58,7 @@ async function main() {
     { name: "Prototype → Berlin", pcbs: 5, assembled: Number(process.env.PROTO ?? 2), dest: "EU", ship: FEES.ship.proto },
     { name: "Production → GSU", pcbs: 100, assembled: 100, dest: "US", ship: FEES.ship.production },
   ];
-  console.log(`${W}×${H} mm, ${LAYERS.length} layers, ${c.parts.length} placements, ${lines.size} LCSC lines (${extended} extended), ${joints} joints/board${sides === 2 ? ", two-sided (edge-SMA tabs)" : ""}`);
+  console.log(`${W}×${H} mm, ${LAYERS.length} layers, ${placements} placements, ${lines.size} LCSC lines (${extended} extended), ${joints} joints/board${sides === 2 ? ", two-sided (edge-SMA tabs)" : ""}`);
   for (const o of orders) {
     const r = cost(o);
     console.log(`${o.name}: ${o.assembled} boards  parts $${r.parts.toFixed(0)}  PCB $${r.pcb.toFixed(0)}  PCBA $${r.pcba.toFixed(0)}  ex-works $${r.exw.toFixed(0)} ($${(r.exw / o.assembled).toFixed(2)}/board)`

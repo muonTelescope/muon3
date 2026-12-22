@@ -1,5 +1,7 @@
 # Muon3 earlier designs: the 4-channel Rev D station, the bench board and the Wright layouts
 
+> The TypeScript router behind these boards has been removed. To run the `bun run build` and `bun run bench` commands below, check out commit `856340f` first.
+
 > **Archive.** This was the main README until 2026-12-22. The current design is the 3-channel station in the [main README](../../README.md).
 > None of these boards was built. A review on 2026-12-22 found that the 2.5 V baseline used here is outside the input range of the OPA356 and
 > LMV7219 on a 3.3 V supply: set VREF near 1.5 V before building either board. Commands run from the repository root unless they say otherwise.

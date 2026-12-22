@@ -1,0 +1,127 @@
+"""circuit.py -> station/station.kicad_pcb (placed, not routed) + station.pretty.   Run with KiCad's Python:
+  /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 make_pcb.py [place|dsn|ses FILE|finish]
+place: footprints, nets, outline, planes.  dsn: export for Freerouting.  ses: import its result.  finish: ground pours, stitching, labels."""
+import json, math, os, sys
+import pcbnew as K
+import circuit as C
+from make_sch import U, ROOT
+H = os.path.dirname(os.path.abspath(__file__)); D = H + "/station"; PCB = D + "/station.kicad_pcb"; FP = os.environ.get("KICAD_FOOTPRINTS", "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"); O = 50.0
+mm = K.FromMM; V = lambda x, y: K.VECTOR2I(mm(x + O), mm(y + O))
+# JLC parts KiCad has no footprint for: pads from hw/parts (JLC's own library), renamed to the symbol's pin numbers
+SPECIAL = {"USB_C_16P_ShouHan": ("C2765186", {"A1B12": ("A1", "B12"), "B1A12": ("B1", "A12"), "A4B9": ("A4", "B9"), "B4A9": ("B4", "A9"), "13": ("SH",), "14": ("SH",)}),
+           "microSD_ShouHan_TF_PUSH": ("C393941", {"9": ("CD",), "10": ("SH",), "11": ("SH",), "12": ("SH",), "13": ("SH",)}), "SW_TS-1088": ("C720477", {}), "BMP581": ("C5362283", {}), "AHT20": ("C2757850", {})}
+NN = lambda n: n if n == "GND" else "/" + n        # local labels on the root sheet carry a slash in KiCad
+def special():
+    os.makedirs(D + "/station.pretty", exist_ok=True)
+    for name, (lc, ren) in SPECIAL.items():
+        f = json.load(open(f"{H}/../parts/{lc}/part.json"))["footprint"]; o = [f'(footprint "{name}" (version 20241229) (generator "muon3") (layer "F.Cu") (descr "{lc}, pads as in JLC\'s library") (attr smd)', '(property "Reference" "REF**" (at 0 -6 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))', f'(property "Value" "{name}" (at 0 6 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))']
+        xs, ys = [], []
+        for p in f["pads"]:
+            if p["num"] in ("A1B12", "B1A12"): p["h"] -= .08; p["y"] -= .04          # 0.2 mm to the locating-peg hole
+            xs += [p["x"] - p["w"] / 2, p["x"] + p["w"] / 2]; ys += [p["y"] - p["h"] / 2, p["y"] + p["h"] / 2]; th = p["layer"] == "multi"
+            for n in ren.get(p["num"], (p["num"],)):
+                dr = f' (drill oval {min(p["drill"], p["w"])} {p["drillLen"]})' if th and p.get("drillLen") and p["h"] > p["w"] else f' (drill oval {p["drillLen"]} {p["drill"]})' if th and p.get("drillLen") else f' (drill {p["drill"]})' if th else ""
+                o.append(f'(pad "{n}" {"thru_hole" if th else "smd"} {"oval" if p["shape"] in ("oval", "circle") else "rect"} (at {p["x"]:.4f} {p["y"]:.4f} {p["rot"]}) (size {p["w"]:.4f} {p["h"]:.4f}){dr} (layers {chr(34)}{"*.Cu" if th else "F.Cu"}{chr(34)} {chr(34)}{"*.Mask" if th else "F.Mask"}{chr(34)}{"" if th else " " + chr(34) + "F.Paste" + chr(34)}))')
+        for h in f["holes"]: o.append(f'(pad "" np_thru_hole circle (at {h["x"]:.4f} {h["y"]:.4f}) (size {h["d"]} {h["d"]}) (drill {h["d"]}) (layers "*.Cu" "*.Mask"))')
+        b = f.get("body") or dict(cx=0, cy=0, w=0, h=0); x0, x1 = min(xs + [b["cx"] - b["w"] / 2]) - .2, max(xs + [b["cx"] + b["w"] / 2]) + .2; y0, y1 = min(ys + [b["cy"] - b["h"] / 2]) - .2, max(ys + [b["cy"] + b["h"] / 2]) + .2
+        o.append(f'(fp_rect (start {x0:.3f} {y0:.3f}) (end {x1:.3f} {y1:.3f}) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))')
+        for s in f["silk"]: o.append(f'(fp_line (start {s["x1"]:.3f} {s["y1"]:.3f}) (end {s["x2"]:.3f} {s["y2"]:.3f}) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))')
+        o.append(f'(model "${{KIPRJMOD}}/../../parts/{lc}/model.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))'); open(f"{D}/station.pretty/{name}.kicad_mod", "w").write("\n".join(o) + "\n)\n")
+def zone(b, net, layer, pts, prio=0, clr=.2, solid=False):
+    z = K.ZONE(b); z.SetLayer(layer); z.SetNet(b.FindNet(NN(net))); ol = z.Outline(); ol.NewOutline(); [ol.Append(V(*p)) for p in pts]; z.SetAssignedPriority(prio); z.SetLocalClearance(mm(clr)); z.SetMinThickness(mm(.2)); z.SetThermalReliefGap(mm(.2)); z.SetThermalReliefSpokeWidth(mm(.3))
+    z.SetPadConnection(K.ZONE_CONNECTION_FULL if solid else K.ZONE_CONNECTION_THERMAL); z.SetZoneName(f"{net} {b.GetLayerName(layer)}"); b.Add(z); return z
+rect = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+def netlist():                          # what KiCad itself reads from the schematic; must agree with circuit.py
+    import subprocess, tempfile; f = tempfile.mktemp(suffix=".net"); subprocess.run([os.environ.get("KICAD_CLI", "kicad-cli"), "sch", "export", "netlist", "-o", f, D + "/station.kicad_sch"], check=True, capture_output=True)
+    from make_sch import parse, uq
+    out = {}; [out.__setitem__((uq(y[1][1]), uq(y[2][1])), uq(next(z[1] for z in n if z[0] == "name"))) for s in parse(open(f).read()) if s[0] == "nets" for n in s[1:] for y in n if y[0] == "node"]; os.remove(f)
+    for p in C.PARTS:
+        for k, v in p["conn"].items(): assert (out[p["ref"], k] == NN(v)) if v else out.get((p["ref"], k), "unconnected").startswith("unconnected"), (p["ref"], k, v, out.get((p["ref"], k)))
+    return out
+# supply current: parallel vias from the top copper to the power layer, joined to the pads by the areas below (up to 2.5 A at J1, 2.2 A to the phone)
+VIAS = {"5V": [(12.2, 43.2), (12.2, 44.2), (12.2, 45.2), (13.1, 45.2), (21.3, 44.8), (22.2, 44.8), (22.2, 45.8), (71.0, 45.5), (71.8, 45.2), (72.6, 45.2)], "3V3": [(16.6, 35.4), (17.6, 35.4), (18.6, 35.4)], "3V3A": [(16.6, 28.2), (17.6, 28.2), (18.6, 28.2)]}
+AREAS = [("5V", rect(8.8, 42.4, 15.0, 47.4)), ("5V", rect(18.9, 44.3, 23.0, 47.4)), ("5V", rect(70.0, 44.7, 73.4, 47.5)), ("PHONE_5V", [(61.8, 45.0), (69.2, 45.0), (69.2, 47.4), (67.5, 47.4), (67.5, 50.7), (65.5, 50.7), (65.5, 47.4), (61.8, 47.4)]),
+         ("3V3", rect(15.1, 34.9, 21.0, 37.4)), ("3V3A", rect(15.1, 27.7, 19.0, 30.2))]
+def place():
+    special(); NL = netlist()
+    if os.path.exists(PCB): os.remove(PCB)
+    b = K.NewBoard(PCB); b.SetCopperLayerCount(4); ds = b.GetDesignSettings(); ds.SetBoardThickness(mm(1.6)); b.SetLayerName(K.In1_Cu, "GND"); b.SetLayerName(K.In2_Cu, "PWR"); b.SetLayerType(K.In1_Cu, K.LT_POWER); b.SetLayerType(K.In2_Cu, K.LT_POWER)
+    for n in sorted({NN(n) for n in C.NETS} | set(NL.values())): b.Add(K.NETINFO_ITEM(b, n))
+    nc = 0
+    for p in C.PARTS:
+        l, n = p["fp"].split(":"); f = K.FootprintLoad(D + "/station.pretty" if l == "station" else f"{FP}/{l}.pretty", n); assert f, p["fp"]
+        f.SetFPID(K.LIB_ID(l, n)); f.SetReference(p["ref"]); f.SetValue(p["val"]); b.Add(f); x, y, a = p["at"]; f.SetPosition(V(x, y)); f.SetOrientationDegrees(a); f.SetPath(K.KIID_PATH(f"/{U('s', p['ref'])}")); f.SetSheetname("/"); f.SetSheetfile("station.kicad_sch")
+        if p["lcsc"]: f.SetField("LCSC", p["lcsc"]); [q.SetVisible(False) for q in f.GetFields() if q.GetName() == "LCSC"]
+        f.Reference().SetLayer(K.F_Fab); f.Value().SetVisible(False)
+        if p["ref"].startswith("TP"): f.SetAttributes(f.GetAttributes() | K.FP_EXCLUDE_FROM_BOM | K.FP_EXCLUDE_FROM_POS_FILES)
+        for pad in f.Pads():
+            if (p["ref"], pad.GetNumber()) in NL: pad.SetNet(b.FindNet(NL[p["ref"], pad.GetNumber()]))
+    for i, (x, y) in enumerate(C.HOLES):
+        f = K.FootprintLoad(FP + "/MountingHole.pretty", "MountingHole_3.2mm_M3"); f.SetFPID(K.LIB_ID("MountingHole", "MountingHole_3.2mm_M3")); f.SetReference(f"H{i + 1}"); b.Add(f); f.SetPosition(V(x, y)); f.Reference().SetVisible(False); f.Value().SetVisible(False); f.SetAttributes(K.FP_EXCLUDE_FROM_BOM | K.FP_EXCLUDE_FROM_POS_FILES | K.FP_BOARD_ONLY)
+    W, Hh, R = C.W, C.H, 3.0
+    def edge(s): s.SetLayer(K.Edge_Cuts); s.SetWidth(mm(.1)); b.Add(s)
+    for a, c in (((R, 0), (W - R, 0)), ((W, R), (W, Hh - R)), ((W - R, Hh), (R, Hh)), ((0, Hh - R), (0, R))): s = K.PCB_SHAPE(b, K.SHAPE_T_SEGMENT); s.SetStart(V(*a)); s.SetEnd(V(*c)); edge(s)
+    q = R * (1 - math.sqrt(.5))
+    for a, m_, c in (((0, R), (q, q), (R, 0)), ((W - R, 0), (W - q, q), (W, R)), ((W, Hh - R), (W - q, Hh - q), (W - R, Hh)), ((R, Hh), (q, Hh - q), (0, Hh - R))): s = K.PCB_SHAPE(b, K.SHAPE_T_ARC); s.SetArcGeometry(V(*a), V(*m_), V(*c)); edge(s)
+    e = .4; zone(b, "GND", K.In1_Cu, rect(e, e, W - e, Hh - e))              # power layer: three regions that never overlap, so the router sees the truth
+    zone(b, "3V3A", K.In2_Cu, [(e, e), (61.4, e), (61.4, 21.6), (48.0, 21.6), (48.0, 27.4), (22.2, 27.4), (22.2, 34.0), (e, 34.0)])
+    zone(b, "3V3", K.In2_Cu, [(e, 34.4), (22.6, 34.4), (22.6, 27.8), (48.4, 27.8), (48.4, 22.0), (62.2, 22.0), (62.2, 24.8), (76.6, 24.8), (76.6, 45.0), (56.4, 45.0), (56.4, 42.0), (e, 42.0)])
+    zone(b, "5V", K.In2_Cu, [(7.4, 42.4), (56.0, 42.4), (56.0, 45.4), (77.0, 45.4), (77.0, 24.4), (62.6, 24.4), (62.6, 8.0), (82.8, 8.0), (82.8, 49.0), (76.0, 53.6), (7.4, 53.6)])
+    for net, pts in VIAS.items():
+        for x, y in pts: v = K.PCB_VIA(b); v.SetPosition(V(x, y)); v.SetWidth(mm(.6)); v.SetDrill(mm(.3)); v.SetNet(b.FindNet(NN(net))); v.SetLocked(True); b.Add(v)
+    K.SaveBoard(PCB, b); check(b)
+def check(b):                            # courtyard overlaps and wire length before routing
+    S = []
+    for f in b.GetFootprints(): f.BuildCourtyardCaches(); S.append((f.GetReference(), f.GetCourtyard(K.F_CrtYd)))
+    for i, (r1, a) in enumerate(S):
+        for r2, c in S[i + 1:]:
+            x = K.SHAPE_POLY_SET(a); x.BooleanIntersection(c)
+            if x.Area() > 1e9: bb = x.BBox(); print(f"overlap {r1}-{r2} {bb.GetWidth()/1e6:.2f} x {bb.GetHeight()/1e6:.2f}", end="; ")
+    t = 0
+    for n in C.NETS:
+        if n in ("GND", "3V3", "3V3A", "5V"): continue
+        P = [p.GetPosition() for f in b.GetFootprints() for p in f.Pads() if p.GetNetname() == NN(n)]; done, todo = P[:1], P[1:]
+        while todo: d, k = min((min(math.hypot(q.x - z.x, q.y - z.y) for z in done), i) for i, q in enumerate(todo)); t += d; done.append(todo.pop(k))
+    print(f"\n{len(S)} footprints, signal ratsnest {t/1e6:.0f} mm")
+LABELS = {"J1": "5V 3A IN", "J9": "PHONE", "J5": "TILE TEMP", "J7": "I2C", "J6": "MICROSD", "U1": "RP2040", "U7": "BARO", "U8": "TILT", "U9": "RH", "SW1": "BOOT", "U10": "BIAS 84V!", "J2": "TILE 0", "J3": "TILE 1", "J4": "TILE 2"}
+BACK = ["MUON3 STATION  REV D  2026-12-22", "TILE SHELLS CARRY UP TO 84V BIAS: DO NOT GROUND OR TOUCH", "VREF 1.5V   THRESHOLD 0-27 PE BELOW   HV = HVMON X 27.7", "TEST PULSE = 8 PE ON ALL CHANNELS   NO RADIO ON THIS BOARD", "PHONE PORT: ANDROID ACCESSORY, 5V 1.5A", "PROGRAM: HOLD BOOT, POWER 5V IN, USB-A CABLE TO PHONE PORT"]
+def finish(b):
+    for z in [z for z in b.Zones() if z.GetZoneName().startswith("pour")]: b.Remove(z)
+    for d in [d for d in b.GetDrawings() if isinstance(d, K.PCB_TEXT)]: b.Remove(d)
+    e = .4
+    for t in b.GetTracks():              # Freerouting leaves a few 0.09 mm necks at the 0.4 mm pitch pins
+        if t.Type() != K.PCB_VIA_T and t.GetWidth() < mm(.13): t.SetWidth(mm(.13))
+    for net, pts in AREAS: z = zone(b, net, K.F_Cu, pts, 5, .2, True); z.SetZoneName("pour area " + net)
+    z = zone(b, "GND", K.In2_Cu, rect(e, e, C.W - e, C.H - e), 0); z.SetZoneName("pour in2"); z.SetIslandRemovalMode(K.ISLAND_REMOVAL_MODE_ALWAYS); [q.SetAssignedPriority(3) for q in b.Zones() if q.GetZoneName().endswith("PWR")]
+    for l in (K.F_Cu, K.B_Cu): z = zone(b, "GND", l, rect(e, e, C.W - e, C.H - e)); z.SetZoneName("pour " + b.GetLayerName(l)); z.SetIslandRemovalMode(K.ISLAND_REMOVAL_MODE_ALWAYS)
+    mm_ = lambda bb, g=0.: (bb.GetLeft() / 1e6 - O - g, bb.GetTop() / 1e6 - O - g, bb.GetRight() / 1e6 - O + g, bb.GetBottom() / 1e6 - O + g); hit = lambda a, c: a[0] < c[2] and c[0] < a[2] and a[1] < c[3] and c[1] < a[3]
+    busy, court = [mm_(p.GetBoundingBox(), .15) for f in b.GetFootprints() for p in f.Pads()], {}
+    for f in b.GetFootprints():
+        f.BuildCourtyardCaches(); c = f.GetCourtyard(K.F_CrtYd).BBox(); court[f.GetReference()] = mm_(c); busy.append(mm_(c, -.1)); busy += [mm_(g.GetBoundingBox(), .1) for g in f.GraphicalItems() if g.GetLayer() == K.F_SilkS]
+    def text(s, x, y, h, layer=K.F_SilkS): t = K.PCB_TEXT(b); t.SetText(s); t.SetLayer(layer); t.SetTextSize(K.VECTOR2I(mm(h), mm(h))); t.SetTextThickness(mm(h * .15)); t.SetPosition(V(x, y)); t.SetMirrored(layer == K.B_SilkS); b.Add(t); return t
+    miss = []; FIXED = {"J6": (30.4, 36.9), "U10": (64.0, 2.4), "J1": (17.0, 41.0), "J9": (71.6, 52.4)}
+    for ref, s, h in [(r, t, 1.0) for r, t in LABELS.items()] + [(p["ref"], p["conn"]["1"], .8) for p in C.PARTS if p["ref"].startswith("TP")]:
+        x0, y0, x1, y1 = court[ref]; t = text(s, 0, 0, h); bb = mm_(t.GetBoundingBox()); w, k = bb[2] - bb[0], bb[3] - bb[1]; cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; opts = []
+        for g in (.1, .5, 1, 1.6, 2.4, 3.4):
+            for dx in (0, -1, 1, -2.5, 2.5, -4, 4): opts += [(cx + dx, y0 - g - k / 2), (cx + dx, y1 + g + k / 2)]
+            for dy in (0, -1, 1, -2.5, 2.5): opts += [(x0 - g - w / 2, cy + dy), (x1 + g + w / 2, cy + dy)]
+        if ref in FIXED: opts = [FIXED[ref]]
+        for x, y in opts:
+            q = (x - w / 2, y - k / 2, x + w / 2, y + k / 2)
+            if q[0] > .6 and q[1] > .6 and q[2] < C.W - .6 and q[3] < C.H - .6 and not any(hit(q, o) for o in busy): t.SetPosition(V(x, y)); busy.append(q); break
+        else: b.Remove(t); miss.append(s)
+    for i, s in enumerate(BACK): text(s, C.W / 2, 23.5 + 2.6 * i, 1.6 if i == 0 else 1.0, K.B_SilkS)
+    text("JLCJLCJLCJLC", C.W / 2, 41.5, 1.0, K.B_SilkS); print("no room for labels:", miss)
+    # stitching: a via wherever both outer pours are free on a 4 mm grid, so the ground layers act as one
+    K.ZONE_FILLER(b).Fill(b.Zones()); gnd = b.FindNet("GND"); F = [z.GetFilledPolysList(z.GetLayer()) for z in b.Zones() if z.GetZoneName() in ("pour F.Cu", "pour B.Cu")]; vias = [t.GetPosition() for t in b.GetTracks() if t.Type() == K.PCB_VIA_T]; n = 0
+    for i in range(1, int(C.W / 4)):
+        for j in range(1, int(C.H / 4) + 1):
+            p = V(4 * i + 1, 4 * j); ring = [K.VECTOR2I(int(p.x + mm(.5) * math.cos(a)), int(p.y + mm(.5) * math.sin(a))) for a in (k * math.pi / 4 for k in range(8))]
+            if p.y > mm(O + C.H - 1) or not all(f.Contains(q) for f in F for q in ring + [p]) or any(math.hypot(p.x - q.x, p.y - q.y) < mm(1.5) for q in vias): continue
+            v = K.PCB_VIA(b); v.SetPosition(p); v.SetWidth(mm(.5)); v.SetDrill(mm(.25)); v.SetNet(gnd); b.Add(v); vias.append(p); n += 1
+    K.ZONE_FILLER(b).Fill(b.Zones()); print(n, "stitching vias")
+if __name__ == "__main__":
+    a = sys.argv[1] if len(sys.argv) > 1 else "place"
+    if a == "place": place()
+    if a == "dsn": b = K.LoadBoard(PCB); K.ZONE_FILLER(b).Fill(b.Zones()); print("dsn", K.ExportSpecctraDSN(b, sys.argv[2]))
+    if a == "ses": b = K.LoadBoard(PCB); print("ses", K.ImportSpecctraSES(b, sys.argv[2])); finish(b); K.SaveBoard(PCB, b)

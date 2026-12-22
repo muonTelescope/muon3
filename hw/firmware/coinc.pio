@@ -1,0 +1,34 @@
+; Muon3 tri: coincidence counting in the RP2040's PIO. All timing is in system clocks (125 MHz: 8 ns).
+;
+; Three copies of `gate`, one per comparator output (in_base = that HIT pin, set_base = its gate pin):
+;   turn a rising edge into a gate of fixed length on an unconnected GPIO, whatever the pulse width.
+; One copy of `judge` (in_base = first gate pin): the first gate opens a window; every channel whose gate is up at the
+;   end of it belongs to the event. It pushes one word per event: bit 0..2 = tile 0..2, so all 7 patterns are exclusive.
+; A hit 140 to 250 ns late falls in the dead time: it is lost, and can push one empty word (0). Count those as a dead-time monitor.
+; Pins: HIT0..2 = GPIO 23, 21, 25; gates = GPIO 9, 10, 11 (nothing connected).
+; DMA moves the words to a ring in RAM, so counting does not depend on how busy the processor is.
+;   C01 = n(011) + n(111), C12 = n(110) + n(111), C02 = n(101) + n(111), C012 = n(111), singles = sum of the patterns with that bit.
+
+.program gate
+.wrap_target
+    wait 1 pin 0            ; comparator goes high (this instruction is tried every clock)
+    set pins, 1  [15]       ; gate up for GATE = 16 + 4 clocks = 160 ns
+    nop          [3]
+    set pins, 0
+    wait 0 pin 0            ; one event per pulse: wait until the comparator is low again
+.wrap
+
+.program judge
+.wrap_target
+idle:
+    mov isr, null
+    in pins, 3
+    mov x, isr
+    jmp !x idle             ; 4-clock loop: the first gate is seen 0 to 3 clocks after it rises
+    nop          [8]        ; the coincidence window
+    mov isr, null
+    in pins, 3              ; who else came?
+    push noblock
+    nop          [15]       ; let every gate of this event end before looking again
+    nop          [4]
+.wrap
