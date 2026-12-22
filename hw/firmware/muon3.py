@@ -5,11 +5,11 @@ Connect the port marked PHONE with a USB-A to USB-C cable, and power the board f
   muon3.py status                       settings and state
   muon3.py live                         one line per second and per minute; Ctrl-C stops
   muon3.py download out.csv             the stored minutes; run it again to add only the new ones
-  muon3.py setup 68.1 67.9 68.4         operating voltage of tiles 0, 1, 2 at 25 C, from their labels
+  muon3.py setup 68.1 67.9 68.4         operating voltage of tiles 0, 1, 2 at 25 C, from their labels; - for a missing tile
   muon3.py bias on|off
   muon3.py pulse                        test pulses: amplifier heights and threefold coincidences, needs no tile
   muon3.py scan [--save]                size of one photoelectron, in the dark with the bias on
-  muon3.py set KEY VALUE [TILE]         label, vop25, mv_pe, thr_pe, trim_vbe, tc, autostart, hv_measured
+  muon3.py set KEY VALUE [TILE]         label, vop25, present, mv_pe, thr_pe, trim_vbe, tc, autostart, hv_measured
 Add --port /dev/... if the station is not found by itself. The clock is set on every connection."""
 import csv, glob, json, os, select, sys, termios, time, tty
 
@@ -81,7 +81,7 @@ def main(a):
             m = st.line(5)
             if m: print(json.dumps(m))
     elif op == "download": download(st, a[0])
-    elif op == "setup": [st.ask("set", key="vop25", tile=i, value=float(v)) for i, v in enumerate(a[:3])]; print("Stored.")
+    elif op == "setup": volts = [None if v == "-" else float(v) for v in a[:3]]; [(st.ask("set", key="present", tile=i, value=1), st.ask("set", key="vop25", tile=i, value=v)) for i, v in enumerate(volts) if v is not None]; [st.ask("set", key="present", tile=i, value=0) for i, v in enumerate(volts) if v is None]; print("Stored.")
     elif op == "bias": st.ask("hv", on=int(a[0] == "on")); print("Bias " + ("starting: it ramps for about half a minute, then settles for 30 s." if a[0] == "on" else "off."))
     elif op == "pulse": st.ask("pulse"); print(json.dumps(st.wait(lambda m: m.get("type") == "pulse_result", 60, "pulse")))
     elif op == "scan": st.ask("scan", save=int(save)); print("Scanning..."); print(json.dumps(st.wait(lambda m: m.get("type") == "scan_result", 900, "scan")))

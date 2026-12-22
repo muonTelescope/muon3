@@ -7,6 +7,7 @@
 void count_init(void);
 typedef struct { uint32_t pattern[8], edges[NCH]; bool overflow; } counts_t;
 void count_take(counts_t *c);                   // counts since the last call
+bool count_shone(void);                         // a tile light was on since the last call
 void count_widths(float median_ns[NCH]);        // pulse widths of coincidences since the last call; NAN: too few
 uint32_t count_edges(int ch);                   // free-running, up to date at the moment of the call
 // analog.c

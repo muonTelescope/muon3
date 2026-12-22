@@ -49,25 +49,27 @@ def netlist():                          # what KiCad itself reads from the schem
         for k, v in p["conn"].items(): assert (out[p["ref"], k] == NN(v)) if v else out.get((p["ref"], k), "unconnected").startswith("unconnected"), (p["ref"], k, v, out.get((p["ref"], k)))
     return out
 # supply current: parallel vias from the top copper to the power layer, joined to the pads by the areas below (up to 2.5 A at J1, 2.2 A to the phone)
-VIAS = {"5V": [(12.2, 35.2), (12.2, 36.2), (12.2, 37.2), (13.1, 37.2), (21.3, 36.8), (22.2, 36.8), (22.2, 37.8), (77.6, 32.4), (77.6, 33.3), (77.6, 34.2)], "3V3": [(16.6, 29.8), (17.6, 29.8), (18.6, 29.8)], "3V3A": [(16.6, 25.5), (17.6, 25.5), (18.6, 25.5)]}
+VIAS = {"5V": [(12.2, 35.2), (12.2, 36.2), (12.2, 37.2), (13.1, 37.2), (21.3, 36.8), (22.2, 36.8), (22.2, 37.8), (77.6, 32.4), (77.6, 33.3), (77.6, 34.2)], "3V3": [(16.6, 29.8), (17.6, 29.8), (18.6, 29.8)], "3V3A": [(16.6, 25.5), (17.6, 25.5), (18.6, 25.5)],
+        "GND": [(C.MX + x, C.MY + y) for x, y in ((0, 0), (.8, 0), (-.8, 0), (0, .8), (0, -.8))]}      # under the processor, in the gaps between the solder paste windows of its ground pad
 AREAS = [("5V", rect(8.8, 34.4, 15.0, 39.4)), ("5V", rect(18.9, 36.3, 23.0, 39.4)), ("5V", rect(74.9, 31.6, 78.4, 35.6)), ("PHONE_5V", [(66.3, 37.0), (70.8, 37.0), (70.8, 34.5), (74.1, 34.5), (74.1, 35.5), (72.2, 35.5), (72.2, 42.6), (70.0, 42.6), (70.0, 39.4), (66.3, 39.4)]),
          ("3V3", rect(15.1, 29.3, 21.0, 31.8)), ("3V3A", rect(15.1, 25.0, 19.0, 27.5))]
 WIDE = [(66.9, 38.92, 66.9, 37.25, .6), (66.9, 37.25, 71.0, 37.25, 1.4), (71.0, 37.25, 71.6, 35.1, 1.2), (71.6, 35.1, 73.46, 35.05, .7), (71.0, 37.25, 71.0, 41.85, 1.2)]
+def put(b, p, NL):                       # one footprint with its nets
+    l, n = p["fp"].split(":"); f = K.FootprintLoad(D + "/station.pretty" if l == "station" else f"{FP}/{l}.pretty", n); assert f, p["fp"]
+    for z in list(f.Zones()): f.Remove(z)           # Sensirion's footprint forbids every track near its pads, which leaves them unreachable
+    f.SetFPID(K.LIB_ID(l, n)); f.SetReference(p["ref"]); f.SetValue(p["val"]); b.Add(f); x, y, a = p["at"]; f.SetPosition(V(x, y)); f.SetOrientationDegrees(a); p["ref"] in C.JIG and f.Flip(V(x, y), K.FLIP_DIRECTION_LEFT_RIGHT); f.SetPath(K.KIID_PATH(f"/{U('s', p['ref'])}")); f.SetSheetname("/"); f.SetSheetfile("station.kicad_sch")
+    if p["lcsc"]: f.SetField("LCSC", p["lcsc"]); [q.SetVisible(False) for q in f.GetFields() if q.GetName() == "LCSC"]
+    f.Reference().SetLayer(K.B_Fab if p["ref"] in C.JIG else K.F_Fab); f.Value().SetVisible(False)
+    if C.bare(p["ref"]): f.SetAttributes(f.GetAttributes() | K.FP_EXCLUDE_FROM_BOM | K.FP_EXCLUDE_FROM_POS_FILES)
+    for pad in f.Pads():
+        if (p["ref"], pad.GetNumber()) in NL: pad.SetNet(b.FindNet(NL[p["ref"], pad.GetNumber()]))
 def place():
     special(); NL = netlist()
     if os.path.exists(PCB): os.remove(PCB)
     b = K.NewBoard(PCB); b.SetCopperLayerCount(4); ds = b.GetDesignSettings(); ds.SetBoardThickness(mm(1.6)); b.SetLayerName(K.In1_Cu, "GND"); b.SetLayerName(K.In2_Cu, "PWR"); b.SetLayerType(K.In1_Cu, K.LT_POWER); b.SetLayerType(K.In2_Cu, K.LT_POWER)
     for n in sorted({NN(n) for n in C.NETS} | set(NL.values())): b.Add(K.NETINFO_ITEM(b, n))
     nc = 0
-    for p in C.PARTS:
-        l, n = p["fp"].split(":"); f = K.FootprintLoad(D + "/station.pretty" if l == "station" else f"{FP}/{l}.pretty", n); assert f, p["fp"]
-        for z in list(f.Zones()): f.Remove(z)           # Sensirion's footprint forbids every track near its pads, which leaves them unreachable
-        f.SetFPID(K.LIB_ID(l, n)); f.SetReference(p["ref"]); f.SetValue(p["val"]); b.Add(f); x, y, a = p["at"]; f.SetPosition(V(x, y)); f.SetOrientationDegrees(a); p["ref"] in C.JIG and f.Flip(V(x, y), K.FLIP_DIRECTION_LEFT_RIGHT); f.SetPath(K.KIID_PATH(f"/{U('s', p['ref'])}")); f.SetSheetname("/"); f.SetSheetfile("station.kicad_sch")
-        if p["lcsc"]: f.SetField("LCSC", p["lcsc"]); [q.SetVisible(False) for q in f.GetFields() if q.GetName() == "LCSC"]
-        f.Reference().SetLayer(K.B_Fab if p["ref"] in C.JIG else K.F_Fab); f.Value().SetVisible(False)
-        if p["ref"].startswith("TP"): f.SetAttributes(f.GetAttributes() | K.FP_EXCLUDE_FROM_BOM | K.FP_EXCLUDE_FROM_POS_FILES)
-        for pad in f.Pads():
-            if (p["ref"], pad.GetNumber()) in NL: pad.SetNet(b.FindNet(NL[p["ref"], pad.GetNumber()]))
+    for p in C.PARTS: put(b, p, NL)
     for i, (x, y) in enumerate(C.HOLES):
         f = K.FootprintLoad(FP + "/MountingHole.pretty", "MountingHole_3.2mm_M3"); f.SetFPID(K.LIB_ID("MountingHole", "MountingHole_3.2mm_M3")); f.SetReference(f"H{i + 1}"); b.Add(f); f.SetPosition(V(x, y)); f.Reference().SetVisible(False); f.Value().SetVisible(False); f.SetAttributes(K.FP_EXCLUDE_FROM_BOM | K.FP_EXCLUDE_FROM_POS_FILES | K.FP_BOARD_ONLY)
     W, Hh, R = C.W, C.H, 3.0
@@ -85,6 +87,9 @@ def place():
         t = K.PCB_TRACK(b); t.SetStart(V(x0, y0)); t.SetEnd(V(x1, y1)); t.SetWidth(mm(w)); t.SetLayer(K.F_Cu); t.SetNet(b.FindNet(NN("PHONE_5V"))); t.SetLocked(True); b.Add(t)
     for x in C.CX:                       # no bias track through the open solder mask below the tile connectors
         z = zone(b, "GND", K.F_Cu, rect(x - .9, 1.7, x + .9, 3.4)); z.SetNetCode(0); z.SetIsRuleArea(True); z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False); z.SetDoNotAllowZoneFills(True); z.SetZoneName(f"keep {x}")
+    f = b.FindFootprintByReference("U9"); c = f.GetPosition(); P = [q.GetBoundingBox() for q in f.Pads()]; h = min(min(abs(q.GetLeft() - c.x), abs(q.GetRight() - c.x)) for q in P) / 1e6 - .05; cx, cy = c.x / 1e6 - O, c.y / 1e6 - O      # humidity sensor: no copper under its body, between the two rows of pads
+    z = zone(b, "GND", K.F_Cu, rect(cx - h, cy - .85, cx + h, cy + .85)); z.SetNetCode(0); z.SetIsRuleArea(True); z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False); z.SetDoNotAllowZoneFills(True); z.SetZoneName("keep humidity")
+    import cell; cell.stamp(b)
     ds.SetAuxOrigin(V(0, Hh)); K.SaveBoard(PCB, b); check(b)
 def check(b):                            # courtyard overlaps and wire length before routing
     S = []
@@ -99,18 +104,8 @@ def check(b):                            # courtyard overlaps and wire length be
         P = [p.GetPosition() for f in b.GetFootprints() for p in f.Pads() if p.GetNetname() == NN(n)]; done, todo = P[:1], P[1:]
         while todo: d, k = min((min(math.hypot(q.x - z.x, q.y - z.y) for z in done), i) for i, q in enumerate(todo)); t += d; done.append(todo.pop(k))
     print(f"\n{len(S)} footprints, signal ratsnest {t/1e6:.0f} mm")
-LABELS = {"J1": "5V 3A IN", "J9": "PHONE", "J5": "TILE TEMP", "J7": "I2C", "U1": "RP2040", "U7": "BARO", "U8": "TILT", "U9": "RH", "U19": "LIGHT", "SW1": "BOOT", "U10": "BIAS 84V!", "J2": "TILE 0", "J3": "TILE 1", "J4": "TILE 2"}
-BACK = ["MUON3 STATION  REV E  2026-12-22", "TILE SHELLS CARRY UP TO 84V BIAS: DO NOT GROUND OR TOUCH", "VREF 1.5V   THRESHOLD 0-27 PE BELOW   HV = HVMON X 27.7", "HARDWARE LIMIT 91V   TRIM LOWERS EACH TILE BY 0-5.7V", "TEST PULSE = 8 PE ON ALL CHANNELS   NO RADIO ON THIS BOARD", "PHONE PORT: ANDROID ACCESSORY, 5V 1.5A", "PROGRAM: HOLD BOOT, POWER 5V IN, USB-A CABLE TO PHONE PORT"]
-def back_text(b):  # everything printed on the back; run again alone after editing: make_pcb.py back
-    [b.Remove(t) for t in list(b.GetDrawings()) if t.GetLayer() == K.B_SilkS]
-    def text(s, x, y, h): t = K.PCB_TEXT(b); t.SetText(s); t.SetLayer(K.B_SilkS); t.SetTextSize(K.VECTOR2I(mm(h), mm(h))); t.SetTextThickness(mm(h * .15)); t.SetPosition(V(x, y)); t.SetMirrored(True); b.Add(t)
-    for s, y in zip(BACK, (10.6, 13.2, 15.2, 17.2, 27.6, 29.6, 31.6, 33.6)): text(s, C.W / 2, y, 1.6 if s is BACK[0] else 1.0)
-    for p in C.PARTS:
-        if p["ref"] in C.JIG: (x, y, _), (i, j) = p["at"], C.JIG[p["ref"]]; text(p["conn"]["1"], x, y + (-1.5 if i % 2 else -2.6) if j == 16 else y - 1.5 if j == 7 and i == 12 else y + 1.6, .8)
-    text("JLCJLCJLCJLC", 41.0, 36.6, 1.0)
 def finish(b):
     for z in [z for z in b.Zones() if z.GetZoneName().startswith("pour")]: b.Remove(z)
-    for d in [d for d in b.GetDrawings() if isinstance(d, K.PCB_TEXT)]: b.Remove(d)
     e = .4
     for t in b.GetTracks():              # JLC charges about $37 extra on five boards for holes below 0.3 mm
         if t.Type() == K.PCB_VIA_T and t.GetDrillValue() < mm(.3): t.SetDrill(mm(.3))
@@ -119,34 +114,37 @@ def finish(b):
     for net, pts in AREAS: z = zone(b, net, K.F_Cu, pts, 5, .2, True); z.SetZoneName("pour area " + net)
     z = zone(b, "GND", K.In2_Cu, rect(e, e, C.W - e, C.H - e), 0); z.SetZoneName("pour in2"); z.SetIslandRemovalMode(K.ISLAND_REMOVAL_MODE_ALWAYS); [q.SetAssignedPriority(3) for q in b.Zones() if q.GetZoneName().endswith("PWR")]
     for l in (K.F_Cu, K.B_Cu): z = zone(b, "GND", l, rect(e, e, C.W - e, C.H - e)); z.SetZoneName("pour " + b.GetLayerName(l)); z.SetIslandRemovalMode(K.ISLAND_REMOVAL_MODE_ALWAYS)
-    mm_ = lambda bb, g=0.: (bb.GetLeft() / 1e6 - O - g, bb.GetTop() / 1e6 - O - g, bb.GetRight() / 1e6 - O + g, bb.GetBottom() / 1e6 - O + g); hit = lambda a, c: a[0] < c[2] and c[0] < a[2] and a[1] < c[3] and c[1] < a[3]
-    busy, court = [mm_(p.GetBoundingBox(), .15) for f in b.GetFootprints() for p in f.Pads()], {}
-    for f in b.GetFootprints():
-        f.BuildCourtyardCaches(); c = f.GetCourtyard(K.F_CrtYd).BBox() if f.GetReference() not in C.JIG else f.GetBoundingBox(False); court[f.GetReference()] = mm_(c); busy.append(mm_(c, -.1)); busy += [mm_(g.GetBoundingBox(), .1) for g in f.GraphicalItems() if g.GetLayer() == K.F_SilkS]
-    def text(s, x, y, h, layer=K.F_SilkS): t = K.PCB_TEXT(b); t.SetText(s); t.SetLayer(layer); t.SetTextSize(K.VECTOR2I(mm(h), mm(h))); t.SetTextThickness(mm(h * .15)); t.SetPosition(V(x, y)); t.SetMirrored(layer == K.B_SilkS); b.Add(t); return t
-    miss = []; FIXED = {"U10": (54.6, 23.6), "J1": (17.0, 37.1), "J9": (64.5, 36.1), **{f"J{2 + i}": (x + 5.4, 1.6) for i, x in enumerate(C.CX)}}
-    for ref, s, h in [(r, t, 1.0) for r, t in LABELS.items()] + [(p["ref"], p["conn"]["1"], .8) for p in C.PARTS if p["ref"].startswith("TP") and p["ref"] not in C.JIG]:
-        x0, y0, x1, y1 = court[ref]; t = text(s, 0, 0, h); bb = mm_(t.GetBoundingBox()); w, k = bb[2] - bb[0], bb[3] - bb[1]; cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; opts = []
-        for g in (.1, .5, 1, 1.6, 2.4, 3.4):
-            for dx in (0, -1, 1, -2.5, 2.5, -4, 4): opts += [(cx + dx, y0 - g - k / 2), (cx + dx, y1 + g + k / 2)]
-            for dy in (0, -1, 1, -2.5, 2.5): opts += [(x0 - g - w / 2, cy + dy), (x1 + g + w / 2, cy + dy)]
-        if ref in FIXED: opts = [FIXED[ref]]
-        for x, y in opts:
-            q = (x - w / 2, y - k / 2, x + w / 2, y + k / 2)
-            if q[0] > .6 and q[1] > .6 and q[2] < C.W - .6 and q[3] < C.H - .6 and not any(hit(q, o) for o in busy): t.SetPosition(V(x, y)); busy.append(q); break
-        else: b.Remove(t); miss.append(s)
-    back_text(b); print("no room for labels:", miss)
     # stitching: a via wherever both outer pours are free on a 4 mm grid, so the ground layers act as one
     K.ZONE_FILLER(b).Fill(b.Zones()); gnd = b.FindNet("GND"); F = [z.GetFilledPolysList(z.GetLayer()) for z in b.Zones() if z.GetZoneName() in ("pour F.Cu", "pour B.Cu")]; vias = [t.GetPosition() for t in b.GetTracks() if t.Type() == K.PCB_VIA_T]; n = 0
-    for i in range(1, int(C.W / 4)):
-        for j in range(1, int(C.H / 4) + 1):
-            p = V(4 * i + 1, 4 * j); ring = [K.VECTOR2I(int(p.x + mm(.5) * math.cos(a)), int(p.y + mm(.5) * math.sin(a))) for a in (k * math.pi / 4 for k in range(8))]
-            if p.y > mm(O + C.H - 1) or not all(f.Contains(q) for f in F for q in ring + [p]) or any(math.hypot(p.x - q.x, p.y - q.y) < mm(1.5) for q in vias): continue
-            v = K.PCB_VIA(b); v.SetPosition(p); v.SetWidth(mm(.5)); v.SetDrill(mm(.3)); v.SetNet(gnd); b.Add(v); vias.append(p); n += 1
-    K.ZONE_FILLER(b).Fill(b.Zones()); print(n, "stitching vias")
+    import cell; free = lambda p: p.y < mm(O + C.H - 1) and all(f.Contains(q) for f in F for q in [p] + [K.VECTOR2I(int(p.x + mm(.5) * math.cos(k * math.pi / 4)), int(p.y + mm(.5) * math.sin(k * math.pi / 4))) for k in range(8)]) and all(math.hypot(p.x - q.x, p.y - q.y) >= mm(1.5) for q in vias)
+    strip = lambda x, y: C.CX[0] + cell.X0 - .5 < x < C.CX[2] + cell.X1 + .5 and y < cell.Y1 + .5;
+    spots = [[V(4 * i + 1, 4 * j)] for i in range(1, int(C.W / 4)) for j in range(1, int(C.H / 4) + 1) if not strip(4 * i + 1, 4 * j)] + [[V(x + cell.X0 + .7 + .5 * i, 1 + .5 * j) for x in C.CX] for j in range(39) for i in range(28)]      # inside the channels: all three or none
+    for S in spots:
+        if len(S) == 3 and any(math.hypot(S[0].x - q.x, S[0].y - q.y) < mm(3) for q in vias): continue
+        if all(free(p) for p in S):
+            for p in S: v = K.PCB_VIA(b); v.SetPosition(p); v.SetWidth(mm(.5)); v.SetDrill(mm(.3)); v.SetNet(gnd); b.Add(v); vias.append(p); n += 1
+    K.ZONE_FILLER(b).Fill(b.Zones()); print(n, "stitching vias"); import silk; silk.draw(b)
+def neck(b):                             # the router leaves a few corners some hundredths of a millimetre too close to a pad, mostly the processor's: move those corners away by 0.03 mm
+    u = [p for f in b.GetFootprints() for p in f.Pads() if p.IsOnLayer(K.F_Cu)]; T = [t for t in b.GetTracks() if t.Type() != K.PCB_VIA_T and t.GetLayer() == K.F_Cu and not t.IsLocked()]; move = {}
+    for t in T:
+        for p in u:
+            if p.GetNetCode() == t.GetNetCode() or not p.GetEffectiveShape(K.F_Cu).Collide(t.GetEffectiveShape(K.F_Cu), max(p.GetOwnClearance(K.F_Cu), t.GetOwnClearance(K.F_Cu)) - 1000): continue
+            q = p.GetBoundingBox()
+            for e in (t.GetStart(), t.GetEnd()):
+                dx, dy = e.x - min(max(e.x, q.GetLeft()), q.GetRight()), e.y - min(max(e.y, q.GetTop()), q.GetBottom()); d = (dx * dx + dy * dy) ** .5
+                if 0 < d < K.FromMM(.25): move[(t.GetNetCode(), e.x, e.y)] = K.VECTOR2I(int(e.x + dx / d * 30000), int(e.y + dy / d * 30000))
+    for t in T:
+        for g, f in ((t.GetStart, t.SetStart), (t.GetEnd, t.SetEnd)):
+            k = (t.GetNetCode(), g().x, g().y); k in move and f(move[k])
+    print(len(move), "track corners moved away from pads")
 if __name__ == "__main__":
     a = sys.argv[1] if len(sys.argv) > 1 else "place"
+    if a in ("celldsn", "cellses"): import cell; (cell.dsn if a == "celldsn" else cell.ses)(*sys.argv[2:])
     if a == "place": place()
-    if a == "dsn": b = K.LoadBoard(PCB); K.ZONE_FILLER(b).Fill(b.Zones()); print("dsn", K.ExportSpecctraDSN(b, sys.argv[2]))
-    if a == "ses": b = K.LoadBoard(PCB); print("ses", K.ImportSpecctraSES(b, sys.argv[2])); finish(b); b.GetDesignSettings().SetAuxOrigin(V(0, C.H)); K.SaveBoard(PCB, b); black()
-    if a == "back": b = K.LoadBoard(PCB); back_text(b); K.SaveBoard(PCB, b); black()
+    if a == "dsn":                                     # the test pulse line reaches all three amplifiers: the router keeps other lines 0.45 mm away from it
+        import cell, shutil; r = sys.argv[2].replace(".dsn", ".kicad_pcb"); shutil.copy(PCB, r); j = json.load(open(D + "/station.kicad_pro")); n = j["net_settings"]; n["classes"].append({**n["classes"][0], "name": "Quiet", "clearance": .45, "priority": 2}); n["netclass_patterns"].append(dict(netclass="Quiet", pattern="/INJ_D")); json.dump(j, open(r.replace("_pcb", "_pro"), "w")); b = cell.rest(K.LoadBoard(r)); K.SaveBoard(r, b); b = K.LoadBoard(r); K.ZONE_FILLER(b).Fill(b.Zones()); print("dsn", K.ExportSpecctraDSN(b, sys.argv[2]))
+        t = open(sys.argv[2]).read(); x, y = next(q["at"][:2] for q in C.PARTS if q["ref"] == "U9"); x, y = (x + O) * 1e3, (y + O) * 1e3; k = t.index("    (via "); open(sys.argv[2], "w").write(t[:k] + f'    (keepout "" (rect F.Cu {x - 300:.0f} {-y - 750:.0f} {x + 300:.0f} {-y + 750:.0f}))\n' + t[k:])      # KiCad leaves its own keep-out under the humidity sensor out of the router's file
+    if a == "ses":
+        import cell; r = K.LoadBoard(sys.argv[2].replace(".ses", ".kicad_pcb")); print("ses", K.ImportSpecctraSES(r, sys.argv[2])); b = K.LoadBoard(PCB); cell.merge(b, r); K.SaveBoard(PCB, b); b = K.LoadBoard(PCB); finish(b); b.GetDesignSettings().SetAuxOrigin(V(0, C.H)); K.SaveBoard(PCB, b); black()
+    if a == "neck": b = K.LoadBoard(PCB); neck(b); neck(b); K.ZONE_FILLER(b).Fill(b.Zones()); K.SaveBoard(PCB, b); black()
+    if a == "silk": import silk; b = K.LoadBoard(PCB); silk.draw(b); K.SaveBoard(PCB, b); black()

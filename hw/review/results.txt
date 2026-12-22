@@ -1,0 +1,119 @@
+Rev 0.1 DEV    Supplemental experiments    22 Dec 2026
+
+Layout and stored event summaries
+1467 segments, 300 vias, 577 numbered pads
+Smallest drill edge to SMD pad 0.1002 J9
+Layer 0 min HV gap within 0.7 mm 0.4005
+Layer 1 min HV gap within 0.7 mm 0.4005
+Layer 2 min HV gap within 0.7 mm 0.4005
+Layer 3 min HV gap within 0.7 mm 0.4005
+U9 non-pad top copper nets ['GND', 'SCL', 'SDA']
+U1 exposed pad local vias in 10 mm square [(40.3694, 33.3749, 2.87)]
+UDM 29.95 total, 2 vias, bottom 28.67 over L3 [('3V3', 27.73)]
+UDP 30.87 total, 2 vias, bottom 27.49 over L3 [('3V3', 26.56)]
+PDP 19.09 total, 3 vias, bottom 9.97 over L3 [('3V3', 8.62)]
+PDM 25.32 total, 3 vias, bottom 13.13 over L3 [('5V', 0.95), ('3V3', 10.27)]
+QD0 8.24 total, 0 vias, bottom 0.0 over L3 []
+QD1 15.3 total, 2 vias, bottom 3.5 over L3 [('3V3', 2.56)]
+QD2 28.41 total, 2 vias, bottom 26.64 over L3 [('5V', 12.83), ('3V3', 11.94)]
+QD3 9.66 total, 0 vias, bottom 0.0 over L3 []
+QSS 17.49 total, 0 vias, bottom 0.0 over L3 []
+QCK 10.6 total, 2 vias, bottom 8.82 over L3 [('3V3', 7.86)]
+XIN 10.05 total, 2 vias, bottom 1.58 over L3 [('3V3', 0.64)]
+SIG0 10.54 total, 0 vias, bottom 0.0 over L3 []
+SIG1 10.54 total, 0 vias, bottom 0.0 over L3 []
+SIG2 10.54 total, 0 vias, bottom 0.0 over L3 []
+Boss {'x': 3.5, 'y': 3.5} gap to courtyard rectangle 1.005 R42
+Boss {'x': 75.5, 'y': 3.5} gap to courtyard rectangle 0.375 R36
+Boss {'x': 3.5, 'y': 42.5} gap to courtyard rectangle 2.155 J5
+Boss {'x': 75.5, 'y': 42.5} gap to courtyard rectangle 0.275 C22
+Back pads in clip area []
+eff3 > 1 40 of 80 max 1.0084
+{'tile': 1, 'pitch': 75, 'roof_cm': 0, 'thr_pe': 10, 'live_min': 156, 'eff3': 0.9911, 's1': 192.56, 'c01': 109.39, 'c02': 61.71, 'c12': 110.12, 'c012': 61.68, 'adj': 157.82, 'hourly_pct': 1.03}
+
+Order files, electrical margins, front end, turn-off and noise
+184 placements, 54 SKUs, named pad nets agree
+1840 panel BOM, placement, side and rotation checks passed
+legacy A-to-C unclamped CC volts 3.998
+Rd unclamped CC volts 0.382
+Ra unclamped CC volts 0.082
+F1 0.5 ohm, Q1 0 ohm, steady 0.980 A, R20 2.115 W
+F1 0.5 ohm, Q1 2 ohm, steady 0.704 A, R20 1.091 W
+F1 0.5 ohm, Q1 6 ohm, steady 0.450 A, R20 0.446 W
+F1 3.5 ohm, Q1 0 ohm, steady 0.617 A, R20 0.838 W
+F1 3.5 ohm, Q1 2 ohm, steady 0.495 A, R20 0.539 W
+F1 3.5 ohm, Q1 6 ohm, steady 0.355 A, R20 0.277 W
+z=0.0 cable lower bound 116.0 mm
+z=75.0 cable lower bound 46.3 mm
+z=150.0 cable lower bound 61.0 mm
+DC uA | TIA idle V | HIT before, peak, after (V) | CAUTION high before means no new edge
+ 0.00 | 1.4985 | 0.0 3.3 0.0
+ 0.30 | 1.4868 | 0.0 3.3 0.0
+ 0.82 | 1.4666 | 0.0 3.3 0.0
+ 1.00 | 1.4595 | 0.0 3.3 0.0
+ 1.50 | 1.4401 | 3.3 3.3 3.3
+ 2.00 | 1.4206 | 3.3 3.3 3.3
+ 4.00 | 1.3427 | 3.3 3.3 3.3
+10.00 | 1.1089 | 3.3 3.3 3.3
+10 p.e., rise delay ns no complete hit
+10.5 p.e., rise delay ns 142.1
+11 p.e., rise delay ns 120.9
+12 p.e., rise delay ns 102.2
+36 p.e., rise delay ns 39.9
+Off, uF 0.44/0.4/0.1, trim held False, HV 70.00 V, tile 64.56 -> peak 67.24 V, rise 2.68 V
+Off, uF 0.44/0.4/0.1, trim held True, HV 70.00 V, tile 64.56 -> peak 64.56 V, rise 0.00 V
+Off, uF 1.1/1/0.1, trim held False, HV 70.00 V, tile 64.56 -> peak 68.90 V, rise 4.33 V
+Off, uF 1.1/1/0.1, trim held True, HV 70.00 V, tile 64.56 -> peak 64.56 V, rise 0.00 V
+Off, uF 0.2/0.2/0.04, trim held False, HV 70.00 V, tile 64.56 -> peak 65.36 V, rise 0.79 V
+Off, uF 0.2/0.2/0.04, trim held True, HV 70.00 V, tile 64.56 -> peak 64.56 V, rise 0.00 V
+1 MHz, mean shift 1.59 mV, fixed and mean-following crossings [0, 0] in 40.0 ms each
+2 MHz, mean shift 3.18 mV, fixed and mean-following crossings [0, 0] in 40.0 ms each
+5 MHz, mean shift 7.94 mV, fixed and mean-following crossings [2, 0] in 40.0 ms each
+20 MHz, mean shift 31.78 mV, fixed and mean-following crossings [12937, 91] in 40.0 ms each
+
+Host firmware experiments
+Vop 68.10 67.90 68.40, T 25.0 C, config_ok 1, plan_ok 1, warnings 0, HV 68.40, ideal K-A 66.60 66.40 66.90
+Vop 68.10 67.90 0.00, T 25.0 C, config_ok 1, plan_ok 0, warnings 0, HV 0.00
+Vop 68.10 67.90 68.40, T nan C, config_ok 1, plan_ok 1, warnings 1, HV 68.40, ideal K-A 66.60 66.40 66.90
+Vop 65.00 75.00 75.00, T 25.0 C, config_ok 1, plan_ok 1, warnings 2, HV 75.00, ideal K-A 68.00 73.50 73.50
+Vop 70.00 70.00 70.00, T 30.0 C, config_ok 1, plan_ok 1, warnings 0, HV 70.30, ideal K-A 68.80 68.80 68.80
+True step 4.89 mV, net horizontal shift (mV) -> firmware result (mV, 0 = rejected)
+-4.0 -> 5.320
+-3.5 -> 5.500
+-3.0 -> 0.000
+-2.5 -> 0.000
+-2.0 -> 4.380
+-1.5 -> 4.520
+-1.0 -> 4.660
+-0.5 -> 4.800
++0.0 -> 4.960
++0.5 -> 5.120
++1.0 -> 5.260
++1.5 -> 5.420
++2.0 -> 5.580
++2.5 -> 4.400
++3.0 -> 4.500
++3.5 -> 4.620
++4.0 -> 4.720
+7.5% low readback after 120 s: state on, reported 68.00 V, actual HV 73.51 V, ideal K-A 72.01 V
+
+Project PIO simulation
+always one event up to 104 ns; effective window 119.7 ns; other outcomes 1494
+3000 Hz per tile, 26 s: edges 229838, counted 229652 (99.919 %), false pairs PIO 155 (theory 165.4), AND gates 594
+10000 Hz per tile, 6 s: edges 190903, counted 190372 (99.722 %), false pairs PIO 445 (theory 459.5), AND gates 1735
+100000 Hz per tile, 1 s: edges 183553, counted 178773 (97.396 %), false pairs PIO 4165 (theory 4594.9), AND gates 15851
+2100 real events within 60 ns, pulses 20-650 ns wide, wrong pattern: 0
+
+Project boost limit simulation (see hw/sim/tri_limit.py for fields)
+normal, top of range, chip reference +2 % | 85.4 | 85.42 | 85.4 | 85.0 | [84.97, 84.97, 84.97] | None
+same, limit at its lowest | 85.4 | 85.42 | 85.4 | 85.0 | [84.97, 84.97, 84.97] | None
+two tiles trimmed fully | 80.0 | 80.01 | 80.0 | 77.25 | [77.24, 71.65, 71.65] | None
+two trimmed fully, 10 uA dark current each | 80.0 | 80.01 | 80.0 | 76.96 | [76.49, 70.9, 70.9] | None
+two trimmed fully, 10 uA, old 1 nF timing | 80.0 | 74.99 | 80.0 | 74.11 | [73.3, 67.71, 67.71] | None
+two trimmed fully, 10 uA, settled | 80.0 | 80.01 | 80.0 | 76.96 | [76.49, 70.9, 70.9] | None
+all three trimmed fully | 80.0 | 80.01 | 80.0 | 76.07 | [70.46, 70.46, 70.46] | None
+feedback lost | 80.0 | 91.31 | 91.4 | 90.86 | [90.85, 90.85, 90.85] | 10.8
+feedback lost, limit at its highest | 80.0 | 94.1 | 94.1 | 93.65 | [93.63, 93.63, 93.63] | 13.93
+driver stuck, full pulses | 80.0 | 91.39 | 91.8 | 90.93 | [90.82, 90.82, 90.82] | 0.96
+driver stuck, limit at its highest | 80.0 | 94.18 | 94.5 | 93.71 | [93.57, 93.57, 93.57] | 1.24
+3V3A lost | 80.0 | 74.82 | 80.0 | 74.62 | [75.43, 75.43, 75.43] | 0.01

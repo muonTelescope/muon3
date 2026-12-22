@@ -26,15 +26,20 @@ int main(int argc, char **argv) {
     config_default(&c); float t25[3] = {25, 25, 25}; OK(!bias_plan(&c, t25).ok);
 
     // ---- bias plan
-    c.vop25[0] = 68; c.vop25[1] = 69.5f; c.vop25[2] = 66; bias_plan_t p = bias_plan(&c, t25); OK(p.ok && !p.warn); NEAR(p.hv, 69.5, 1e-3); NEAR(p.drop[0], 1.5, 1e-3); NEAR(p.drop[1], 0, 1e-3); NEAR(p.drop[2], 3.5, 1e-3);
-    float t35[3] = {35, 35, 35}; NEAR(bias_plan(&c, t35).hv, 70.1, 1e-3); float tn[3] = {NAN, 35, NAN}; p = bias_plan(&c, tn); OK(p.warn & WARN_TEMP); NEAR(p.hv, 70.1, 1e-3); NEAR(p.drop[0], 1.5, 1e-3);
-    c.vop25[2] = 62; OK(bias_plan(&c, t25).warn & WARN_TRIM); c.vop25[2] = 66;
+    c.vop25[0] = 68; c.vop25[1] = 69.5f; c.vop25[2] = 66; bias_plan_t p = bias_plan(&c, t25); OK(p.ok && !p.warn); NEAR(p.hv, 71, 1e-3); NEAR(p.drop[0], 1.5, 1e-3); NEAR(p.drop[1], 0, 1e-3); NEAR(p.drop[2], 3.5, 1e-3);
+    float t35[3] = {35, 35, 35}; NEAR(bias_plan(&c, t35).hv, 71.6, 1e-3); float tn[3] = {NAN, 35, NAN}; p = bias_plan(&c, tn); OK(p.warn & WARN_TEMP); NEAR(p.hv, 71.6, 1e-3); NEAR(p.drop[0], 1.5, 1e-3);
+    c.vop25[2] = 62; p = bias_plan(&c, t25); OK((p.warn & WARN_TRIM) && !p.ok); c.vop25[2] = 63.8f; p = bias_plan(&c, t25); OK((p.warn & WARN_TRIM) && p.ok); c.vop25[2] = 66;
+    for (int i = 0; i < NCH; i++) { p = bias_plan(&c, t25); NEAR(p.hv - p.drop[i] - 1.5f, c.vop25[i], 1e-3); }                          // what each sensor gets, its other side being at 1.5 V
+    {   // a missing tile: needs no voltage, does not set the supply, does not warn about its open thermistor
+        config_t a = c; float t[3] = {25, NAN, 25}; a.vop25[1] = 0; p = bias_plan(&a, t); OK(!p.ok); a.absent = 2; config_seal(&a); OK(config_ok(&a)); p = bias_plan(&a, t); OK(p.ok && p.warn == WARN_ABSENT0 << 1); NEAR(p.hv, 69.5, 1e-3); NEAR(p.drop[0], 0, 1e-3); NEAR(p.drop[2], 2, 1e-3);
+        a.absent = 7; config_seal(&a); OK(!config_ok(&a)); OK(c.absent == 0 && sizeof(config_t) == 112);                                    // settings stored by version 0.2 stay valid
+    }
 
     // ---- bias control: gain error of the board, temperature steps, faults
     for (int k = 0; k < 3; k++) {
         bias_t b; bias_init(&b); bias_request(&b, true); float hv = 4, top = 0, g = (float[]){1, .97f, 1.03f}[k]; int on = -1;
-        for (int i = 0; i < 3000; i++) { p = bias_plan(&c, i < 1500 ? t25 : t35); bias_step(&b, &p, plant(&hv, &b, 0, g, .1f), 100); if (hv > top) top = hv; if (b.state == BIAS_ON && on < 0) on = i; if (i == 1499) NEAR(hv, 69.5, .1); }
-        OK(on > 300 && on < 800); OK(b.state == BIAS_ON); NEAR(hv, 70.1, .1); OK(top < 72.6f);
+        for (int i = 0; i < 3000; i++) { p = bias_plan(&c, i < 1500 ? t25 : t35); bias_step(&b, &p, plant(&hv, &b, 0, g, .1f), 100); if (hv > top) top = hv; if (b.state == BIAS_ON && on < 0) on = i; if (i == 1499) NEAR(hv, 71, .1); }
+        OK(on > 300 && on < 800); OK(b.state == BIAS_ON); NEAR(hv, 71.6, .1); OK(top < 72.6f);
         bias_request(&b, false); OK(!bias_enabled(&b) && b.duty == 1);
     }
     for (int f = 1; f <= 3; f++) {                                              // the fault appears after two minutes of normal running
@@ -70,12 +75,13 @@ int main(int argc, char **argv) {
     printf("log: %u power cuts, %u records kept, %u good ones lost\n", cuts, found, lost); OK(lost == 0); OK(next - first >= CAP - 32 && next - first <= CAP);
 
     // ---- calibration: dark-count staircase with noise, crosstalk 20 %, 0.5 mV electronic noise, 40 ms per point as in the firmware
-    for (int k = 0; k < 6; k++) {
+    for (int o = -8; o <= 8; o++) for (int k = 0; k < 6; k++) {                    // every step size with the whole staircase shifted by up to 8 mV
         float mv[140], hz[140], pe = 4.2f + .3f * k, rate = k % 2 ? 3e5f : 1e6f; int m_ = 0;
-        for (float x = 2; x <= 40 && m_ < 140; x += .35f, m_++) { double h = 0; for (int j = 1; j < 12; j++) h += rate * pow(.2, j - 1) * .8 * .5 * erfc((x - j * pe) / .5 / sqrt(2)); double cnt = poisson(h * .04); mv[m_] = x; hz[m_] = cnt < 25 ? 0 : cnt / .04; }
-        float g = staircase_mv_pe(mv, hz, m_); printf("staircase: true %.2f, found %.2f mV per p.e.\n", pe, g); NEAR(g, pe, .1);
+        for (float x = 2; x <= 40 && m_ < 140; x += .35f, m_++) { double h = 0; for (int j = 1; j < 12; j++) h += rate * pow(.2, j - 1) * .8 * .5 * erfc((x - o - j * pe) / .5 / sqrt(2)); double cnt = poisson(h * .04); mv[m_] = x; hz[m_] = cnt < 25 ? 0 : cnt / .04; }
+        float g = staircase_mv_pe(mv, hz, m_); if (o == 0 || fabsf(g - pe) > .17f) printf("staircase, shift %d: true %.2f, found %.2f mV per p.e.\n", o, pe, g); NEAR(g, pe, abs(o) <= 6 ? .17f : .3f);
     }
-    { float mv[60], hz[60]; for (int i = 0; i < 60; i++) mv[i] = 2 + .35f * i, hz[i] = 1e5f * expf(-mv[i] / 4); OK(staircase_mv_pe(mv, hz, 60) == 0); }        // a smooth curve has no steps
+    { float mv[60], hz[60]; for (int i = 0; i < 60; i++) mv[i] = 2 + .35f * i, hz[i] = 1e5f * expf(-mv[i] / 4); OK(staircase_mv_pe(mv, hz, 60) == 0); }
+    for (float o = -25; o <= 25; o += 2.5f) { bisect_t q = {-45, 45}; for (int i = 0; i < 8; i++) bisect_step(&q, bisect_mid(&q) < o); NEAR(bisect_mid(&q), o, .2); }        // comparator offset        // a smooth curve has no steps
     { float mv[4] = {30, 35, 40, 45}, h[4] = {100, 90, 10, 0}; NEAR(half_height_mv(mv, h, 4, 100), 37.5, .01); }
 
     // ---- commands

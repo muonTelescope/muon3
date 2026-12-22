@@ -10,7 +10,10 @@ def jlc_place(f, p):                     # position and rotation at which JLC's 
     lc = p["lcsc"]; x0, y0 = xy(f.GetPosition()); a0 = f.GetOrientationDegrees(); pj = f"{H}/../parts/{lc}/part.json"
     if not os.path.exists(pj): return x0, y0, a0, 0 if p["fp"].startswith(("Resistor", "Capacitor")) else None
     cen = lambda L: ((min(q[1] for q in L) + max(q[1] for q in L)) / 2, (min(q[2] for q in L) + max(q[2] for q in L)) / 2); poly = p["fp"].split(":")[1]
-    e = [(q["num"], q["x"], q["y"]) for q in json.load(open(pj))["footprint"]["pads"]]; mine = [(q.GetNumber(), *xy(q.GetPosition())) for q in f.Pads() if q.GetNumber()]
+    J = json.load(open(pj)); e = [(q["num"], q["x"], q["y"]) for q in J["footprint"]["pads"]]; pins = J.get("pins") or {}
+    if p["sym"].split(":")[0] == "Diode" or p["sym"] == "Device:LED":            # two-pin diodes: KiCad's pad 1 is the cathode, JLC's is usually the anode, so match them by function
+        if len(e) == 2: assert sorted(pins.values()) == ["A", "K"], f"{p['ref']} {lc}: JLC does not name anode and cathode: {pins}"; e = [({"K": "1", "A": "2"}[pins[n]], x, y) for n, x, y in e]
+    mine = [(q.GetNumber(), *xy(q.GetPosition())) for q in f.Pads() if q.GetNumber()]
     if "U.FL" in poly: e = [("2" if n != "1" else n, x, y) for n, x, y in e]
     if "JST_SH" in poly: e = [("MP" if n not in "1234" else n, x, y) for n, x, y in e]
     if poly.startswith("USB_C"): from_ = {v: k for k, t in SPECIAL[poly][1].items() for v in t}; mine = [("SH" if n == "SH" else from_.get(n, n), x, y) for n, x, y in mine]; e = [("SH" if n in ("13", "14") else n, x, y) for n, x, y in e]
@@ -49,6 +52,6 @@ def main():
             s = K.SHAPE_POLY_SET(); q.TransformShapeToPolygon(s, K.B_Cu if f.GetReference() in C.JIG else K.F_Cu, 0, 5000, K.ERROR_INSIDE); o = s.Outline(0); pads.append(dict(ref=f.GetReference(), num=q.GetNumber(), net=nn(q), layer="multi" if q.HasHole() else "bottom" if f.GetReference() in C.JIG else "top", x=xy(q.GetPosition())[0], y=xy(q.GetPosition())[1], poly=[xy(o.CPoint(i)) for i in range(o.PointCount())]))
     for z in b.Zones():
         s = z.GetFilledPolysList(z.GetLayer()); pours += [dict(net=nn(z), layer=L[z.GetLayer()], poly=[xy(s.Outline(k).CPoint(i)) for i in range(s.Outline(k).PointCount())], holes=[[xy(s.Hole(k, h).CPoint(i)) for i in range(s.Hole(k, h).PointCount())] for h in range(s.HoleCount(k))]) for k in range(s.OutlineCount())]
-    json.dump(dict(w=C.W, h=C.H, thickness=1.6, holes=[dict(x=x, y=y) for x, y in C.HOLES], jack_x=C.CX, antenna=None, parts=parts, mcu={v: f"GPIO{k}" for k, v in C.GPIO.items() if v}, tracks=tr, vias=vi, pads=pads, pours=pours), open(OUT + "/board.json", "w"))
+    json.dump(dict(w=C.W, h=C.H, thickness=1.6, holes=[dict(x=x, y=y) for x, y in C.HOLES], clip=C.CLIP, tag=C.TAG, jack_x=C.CX, antenna=None, parts=parts, mcu={v: f"GPIO{k}" for k, v in C.GPIO.items() if v}, tracks=tr, vias=vi, pads=pads, pours=pours), open(OUT + "/board.json", "w"))
     print(len(lines), "BOM lines,", len(cpl), "placed parts,", len(tr), "tracks,", len(vi), "vias; pads that do not match JLC's footprint:", bad)
 if __name__ == "__main__": main()

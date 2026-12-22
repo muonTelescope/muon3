@@ -17,7 +17,7 @@ void config_seal(config_t *c) { c->crc = crc32(c, offsetof(config_t, crc)); }
 static bool in(float v, float a, float b) { return v >= a && v <= b; }          // false for NAN
 bool config_ok(const config_t *c) {
     if (c->magic != CFG_MAGIC || c->version != CFG_VERSION || c->crc != crc32(c, offsetof(config_t, crc))) return false;
-    if (!in(c->tc_v_per_c, 0, .2f) || !in(c->hv_cal, .9f, 1.1f) || memchr(c->label, 0, sizeof c->label) == NULL) return false;
+    if (!in(c->tc_v_per_c, 0, .2f) || !in(c->hv_cal, .9f, 1.1f) || memchr(c->label, 0, sizeof c->label) == NULL || c->absent >= (1 << NCH) - 1) return false;
     for (int i = 0; i < NCH; i++)
         if (!(c->vop25[i] == 0 || in(c->vop25[i], 50, HV_MAX_V)) || !in(c->mv_pe[i], 1, 20) || !in(c->thr_pe[i], 0, 60) || !in(c->trim_vbe[i], .4f, .8f)) return false;
     return true;
@@ -42,18 +42,18 @@ float ntc_celsius(float raw) {                                                  
 
 bias_plan_t bias_plan(const config_t *c, const float temp[NCH]) {
     bias_plan_t p = {.ok = true}; float sum = 0, want[NCH]; int n = 0;
-    for (int i = 0; i < NCH; i++) if (in(temp[i], -30, 60)) sum += temp[i], n++;
-    if (n < NCH) p.warn |= WARN_TEMP;
+    for (int i = 0; i < NCH; i++) { if (in(temp[i], -30, 60)) sum += temp[i], n++; else if (!(c->absent >> i & 1)) p.warn |= WARN_TEMP; }
     for (int i = 0; i < NCH; i++) {
         float t = in(temp[i], -30, 60) ? temp[i] : n ? sum / n : 25;            // the tiles of a stack are close in temperature
+        if (c->absent >> i & 1) { p.warn |= WARN_ABSENT0 << i; want[i] = 0; continue; }
         if (c->vop25[i] == 0) { p.ok = false; want[i] = 0; continue; }
-        want[i] = c->vop25[i] + c->tc_v_per_c * (t - 25); if (want[i] > p.hv) p.hv = want[i];
+        want[i] = c->vop25[i] + SENSOR_V + c->tc_v_per_c * (t - 25); if (want[i] > p.hv) p.hv = want[i];
     }
     if (!p.ok) { p.hv = 0; return p; }
     float hv = clampf(p.hv, HV_MIN_V, HV_MAX_V); if (hv != p.hv) p.warn |= WARN_RANGE;
     p.hv = hv;
-    for (int i = 0; i < NCH; i++) { float d = hv - want[i]; if (d > TRIM_MAX_V) p.warn |= WARN_TRIM; p.drop[i] = clampf(d, 0, TRIM_MAX_V); }
-    return p;
+    for (int i = 0; i < NCH; i++) { float d = hv - want[i]; if (d > TRIM_MAX_V && !(c->absent >> i & 1)) { p.warn |= WARN_TRIM; if (d > TRIM_MAX_V + .5f) p.ok = false; } p.drop[i] = clampf(d, 0, TRIM_MAX_V); }
+    return p;                                                                   // not ok: a tile would sit more than half a volt above its operating voltage
 }
 
 const char *const BIAS_NAME[] = {"off", "ramp", "settle", "on", "fault"};
@@ -228,16 +228,17 @@ float half_height_mv(const float *mv, const float *hit, int n, float shots) {
     for (int i = 1; i < n; i++) if (hit[i - 1] >= shots / 2 && hit[i] < shots / 2) return mv[i - 1] + (mv[i] - mv[i - 1]) * (hit[i - 1] - shots / 2) / (hit[i - 1] - hit[i]);
     return 0;
 }
-// The rate drops at every whole photoelectron, so -d ln(rate)/d(mV) is a comb with teeth at k s. Its spacing s maximises sum w cos(2 pi x / s). Reads 1 to 2 % high (test_core.c).
+// The rate drops at every whole photoelectron, so -d ln(rate)/d(mV) is a comb with teeth at k s + offset. Its spacing s maximises |sum w exp(2 pi i x / s)|, whatever the offset.
+// Within 4 % for shifts up to 6 mV, 5 % up to 8 mV (test_core.c). Weighting the points by their counting noise was tried and is worse: too few teeth are left.
 float staircase_mv_pe(const float *mv, const float *hz, int n) {
     float best = 0, bs = 0, sum = 0, mean; int m = 0;
     for (int i = 1; i < n; i++) if (hz[i] > 5 && hz[i - 1] > 5) sum += logf(hz[i - 1] / hz[i]), m++;
     if (m < 12 || sum < 1) return 0;
     mean = sum / m;
     for (float s = 3; s <= 9; s += .02f) {
-        float c = 0, a = 0;
-        for (int i = 1; i < n; i++) if (hz[i] > 5 && hz[i - 1] > 5) { float w = logf(hz[i - 1] / hz[i]) - mean, x = (mv[i] + mv[i - 1]) / 2; c += w * cosf(6.2831853f * x / s); a += fabsf(w); }
-        if (a > 0 && c / a > best) best = c / a, bs = s;
+        float c = 0, d = 0, a = 0;
+        for (int i = 1; i < n; i++) if (hz[i] > 5 && hz[i - 1] > 5) { float w = logf(hz[i - 1] / hz[i]) - mean, x = (mv[i] + mv[i - 1]) / 2; c += w * cosf(6.2831853f * x / s); d += w * sinf(6.2831853f * x / s); a += fabsf(w); }
+        c = hypotf(c, d); if (a > 0 && c / a > best) best = c / a, bs = s;
     }
     return best > .35f ? bs : 0;
 }

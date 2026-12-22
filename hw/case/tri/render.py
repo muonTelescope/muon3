@@ -106,6 +106,20 @@ def station(view):
     if view == "rear": shoot(sc, "rear", c, 32, 20, .95, 60)
     if view == "open": shoot(sc, "open", (CX * mm, .21, .070), 22, 16, .50, 60)
     if view == "exploded": shoot(sc, "exploded", (P["RX"] * mm, .165, .030), 56, 24, 1.38, 60, (2400, 1350))
+def tagconnect(m):     # TC2030-NL plug on the front, TC2030-CLIP pushed onto its pins from the back. Sizes from Tag-Connect's drawings; board coordinates (z 0 = underside)
+    X, Y = P["tag"][0], -P["tag"][1]; T = 1.6; dark, green, gold = mat("plug", (.02, .02, .022), .45), mat("clip", (.02, .16, .07), .35, 0, 1, .3), mat("gold", (.95, .68, .28), .25, 1)
+    def box(x0, x1, w, z0, z1, mm_, x=0., bev=.3, top=1.): bpy.ops.mesh.primitive_cube_add(size=1, location=((X + x + (x0 + x1) / 2) * mm, Y * mm, (z0 + z1) / 2 * mm)); o = bpy.context.object; o.scale = ((x1 - x0) * mm, w * mm, (z1 - z0) * mm); bpy.ops.object.transform_apply(location=False, scale=True); [setattr(v, "co", (v.co.x * top, v.co.y * top, v.co.z)) for v in o.data.vertices if v.co.z > 0]; o.data.materials.append(mm_); b = o.modifiers.new("b", "BEVEL"); b.width = bev * mm; b.segments = 3; return o
+    def rod(x, y, r, z0, z1, mm_): bpy.ops.mesh.primitive_cylinder_add(radius=r * mm, depth=(z1 - z0) * mm, vertices=48, location=((X + x) * mm, (Y + y) * mm, (z0 + z1) / 2 * mm)); bpy.context.object.data.materials.append(mm_); return bpy.context.object
+    AL = ((-2.54, 0), (2.54, 1.016), (2.54, -1.016)); n0 = T + 2.0
+    for x in (-1.27, 0, 1.27):
+        for y in (-.635, .635): rod(x, y, .26, T + .04, n0 + 1, gold)
+    for x, y in AL: rod(x, y, .42, -4.0, n0 + 1, m["zinc"])
+    box(-3.62, 3.62, 3.81, n0, n0 + 5.2, dark, bev=.2); box(-4.953, 4.953, 6.096, n0 + 5.2, n0 + 20.2, dark, bev=.5); box(-4.953, 4.953, 6.096, n0 + 20.2, n0 + 27, dark, bev=.5, top=.86)
+    for i in range(6): box(-3.175 + 1.27 * i - .6, -3.175 + 1.27 * i + .6, .9, n0 + 26.5, n0 + 80, mat("wire", (.35, .02, .02) if i == 0 else (.30, .31, .33), .5), bev=.4)
+    p = box(-6.63, 4.04, 5.08, -.51 - .914, -.51, green, bev=.05)
+    for x, y, r in [(*q, .762) for q in AL] + [(-5.08, 0, .8)]: c = rod(x, y, r, -3, 1, green); b = p.modifiers.new("h", "BOOLEAN"); b.object = c; b.operation = "DIFFERENCE"; c.hide_render = True
+    for x, y in AL:
+        o = rod(x, y, 1.016, -.51, 0, gold); q = rod(x, y, .762, -6.73, -.4, gold)
 def family():   # all 12 tile shapes in the same frame
     global CASE, P, CX, CZ, L
     sc = reset(); m = mats(); base = CASE; x = [0, 0, 0]
@@ -121,5 +135,9 @@ if __name__ == "__main__":
             sc = reset(); board(); c = (W / 2 * mm, -H / 2 * mm, .001); studio(sc, c, .17, -.004)
             if v == "board": shoot(sc, "board", c, 205, 38, .19, 58)
             elif v == "boardback": place_b = Matrix.Rotation(math.pi, 4, "Y"); [setattr(o, "matrix_world", place_b @ o.matrix_world) for o in bpy.data.objects if o.parent is None and o.type in ("MESH", "EMPTY") and o.name != "floor" and "Plane" not in o.name]; shoot(sc, "board_back", (-W / 2 * mm, -H / 2 * mm, .001), 205, 42, .19, 58)
+            elif v in ("tagtop", "tagback"):
+                sc = reset(); board(); tagconnect(mats()); t = Vector((P["tag"][0] * mm, -P["tag"][1] * mm, .004))
+                if v == "tagback": R = Matrix.Rotation(math.pi, 4, "Y"); bpy.context.view_layer.update(); [setattr(o, "matrix_world", R @ o.matrix_world) for o in bpy.data.objects if o.parent is None]; t = Vector((-t.x, t.y, .001)); studio(sc, t, .17, -.095); shoot(sc, v, t, 205, 34, .105, 58, (1100, 1300))
+                else: t.z = .011; studio(sc, t, .17, -.004); shoot(sc, v, t, 205, 24, .150, 58, (1100, 1300))
             elif v == "macro": shoot(sc, "macro", (30 * mm, -27 * mm, .001), 205, 32, .085, 58)
             else: shoot(sc, "board_top", c, 0, 90, .4, res=(2000, 1300), ortho=(W + 4.5) * mm)

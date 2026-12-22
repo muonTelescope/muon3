@@ -1,17 +1,20 @@
 """Muon3 station, KiCad edition: parts, nets and hand placement (mm, y down, board 79 x 46). make_sch.py and make_pcb.py turn this into the
 KiCad project in station/. Radio-free: RP2040 counts coincidences in PIO, the phone port is USB host (Android Open Accessory) and charger."""
 W, H = 79.0, 46.0
-CX = [15.7, 31.7, 47.7]                       # tile connectors
+CX = [15.7, 30.94, 46.18]                     # tile connectors: 15.24 mm apart, so the three bias pads also meet the 2.54 mm jig grid at the same place in every channel
 HOLES = [(3.5, 3.5), (W - 3.5, 3.5), (3.5, H - 3.5), (W - 3.5, H - 3.5)]
 R4, R8 = "Resistor_SMD:R_0402_1005Metric", "Resistor_SMD:R_0805_2012Metric"
 C4, C6, C8, C12 = "Capacitor_SMD:C_0402_1005Metric", "Capacitor_SMD:C_0603_1608Metric", "Capacitor_SMD:C_0805_2012Metric", "Capacitor_SMD:C_1206_3216Metric"
 S23, S235 = "Package_TO_SOT_SMD:SOT-23", "Package_TO_SOT_SMD:SOT-23-5"
-RES = {("5.1k", R4): "C2906948", ("10k", R4): "C25744", ("1k", R4): "C11702", ("27", R4): "C384351",
+RES = {("5.1k", R4): "C25905", ("10k", R4): "C25744", ("1k", R4): "C11702", ("27", R4): "C384351",
        ("18k", R4): "C25762", ("3.9k", R4): "C51721", ("100k", R4): "C25741", ("12k", R4): "C25752", ("3.3k", R4): "C25890", ("6.8k", R4): "C25917",
        ("39k", R4): "C25783", ("75k", R4): "C25798", ("22k", R4): "C25768", ("330", R4): "C25104", ("2.2", R8): "C17521", ("510k", R8): "C17733", ("1M", R8): "C17514", ("10k", R8): "C17414", ("47k", R8): "C17713"}
 CAP = {("100n", C4): "C1525", ("1u", C4): "C52923", ("33p", C4): "C1562", ("470p", C4): "C1537", ("4.7p", C4): "C1569", ("1p", C4): "C1550", ("10u", C6): "C19702",
        ("10u", C8): "C15850", ("100n 100V", C8): "C28233", ("1u 100V", C12): "C396779"}
 PARTS, _n = [], {}
+BARE = set()                                  # footprints with no part to buy or place, besides the test pads
+TAG = (51.0, 29.4, 0); CLIP = (TAG[0] - 6.63, TAG[1] - 2.54, TAG[0] + 4.04, TAG[1] + 2.54)      # programming port; the outline its TC2030-CLIP covers on the underside
+bare = lambda ref: ref.startswith("TP") or ref in BARE
 def add(ref, sym, fp, val, lcsc, conn, at, group):
     if not ref[-1].isdigit(): _n[ref] = _n.get(ref, 0) + 1; ref += str(_n[ref])
     assert ref not in [p["ref"] for p in PARTS], ref
@@ -35,13 +38,14 @@ for ref, out, y in (("U2", "3V3", 32.0), ("U3", "3V3A", 27.7)):
 c("10u", "3V3", "GND", (20.0, 32.0, 270), g, C6)
 for k, n in enumerate(("5V", "GND", "3V3", "3V3A", "BOOT")): jig(n, 11 + k, 16, g)
 for k, n in enumerate(("SWCLK", "SWDIO", "RUN")): jig(n, 11 + k, 7, g)
+BARE.add(add("J10", "Connector:Conn_ARM_SWD_TagConnect_TC2030-NL", "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical", "TC2030-NL", "", {1: "3V3", 2: "SWDIO", 3: "RUN", 4: "SWCLK", 5: "GND", 6: None}, TAG, "mcu"))    # cable from above, retaining clip from below
 
 # ---- controller
 g = "mcu"; MX, MY = 38.5, 31.2
 GP = {n: p for n, p in zip(range(30), [2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37, 38, 39, 40, 41])}
-GPIO = {0: "LED", 1: "PHONE_EN", 2: "PCC1", 3: "PB1", 4: "PCC2", 5: "PB2", 6: None, 7: None, 8: None, 9: "HV_EN", 10: "TRIM0", 11: "TRIM1",       # 6-8: PIO gates, nothing connected. 20, 22, 24: spare
-        12: "HV_PWM", 13: "TRIM2", 14: "INJ", 15: "VPWM2", 16: "VPWM0", 17: "VPWM1", 18: "SDA", 19: "SCL", 20: None, 21: "HIT1", 22: None, 23: "HIT0",
-        24: None, 25: "HIT2", 26: "HV_MON", 27: "NTC0", 28: "NTC1", 29: "NTC2"}                                                     # HITs: PWM slices 2, 3, 4 B count edges in hardware, so no PWM output may use those slices
+GPIO = {0: "LED", 1: "PHONE_EN", 2: "PCC1", 3: "PB1", 4: "PCC2", 5: "PB2", 6: None, 7: None, 8: None, 9: "HV_EN", 10: "TRIM0", 11: "TRIM1",       # 6-8: PIO gates, nothing connected
+        12: "HV_PWM", 13: "TRIM2", 14: "INJ", 15: "VPWM2", 16: "VPWM0", 17: "VPWM1", 18: "SDA", 19: "SCL", 20: "LED0", 21: "HIT1", 22: "LED1", 23: "HIT0",
+        24: "LED2", 25: "HIT2", 26: "HV_MON", 27: "NTC0", 28: "NTC1", 29: "NTC2"}                                                     # HITs: PWM slices 2, 3, 4 B count edges in hardware, so no PWM output may use those slices
 add("U1", "MCU_RaspberryPi:RP2040", "Package_DFN_QFN:QFN-56-1EP_7x7mm_P0.4mm_EP3.2x3.2mm", "RP2040", "C2040",
     {**{GP[k]: v for k, v in GPIO.items()}, **dict.fromkeys((1, 10, 22, 33, 42, 49, 48, 44), "3V3"), 43: "3V3A", 45: "1V1", 23: "1V1", 50: "1V1", 19: "GND", 57: "GND",
      20: "XIN", 21: "XOUT", 24: "SWCLK", 25: "SWDIO", 26: "RUN", 46: "UDM", 47: "UDP", 51: "QD3", 52: "QCK", 53: "QD0", 54: "QD2", 55: "QD1", 56: "QSS"}, (MX, MY, 180), g)
@@ -82,13 +86,13 @@ add("U10", "station:MC34063A", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "MC34063A"
 c("10u", "5VB", "GND", (59, 18.6, 0), g, C8); c("100n", "5VB", "GND", (69.4, 16, 0), g); c("470p", "HV_CT", "GND", (59.8, 16.4, 180), g)
 r("2.2", "5VB", "HV_IPK", (69.45, 12.6, 90), g, R8); add("L1", "Device:L", "Inductor_SMD:L_APV_ANR4030", "150u", "C135260", {1: "HV_IPK", 2: "HV_SW"}, (64.8, 9.9, 180), g)
 add("Q", "Transistor_FET:BSS123", S23, "BSS123", "C78755", {1: "HV_GATE", 2: "GND", 3: "HV_SW"}, (59.6, 11.4, 0), g); r("1k", "HV_DRV", "GND", (59.4, 14.2, 180), g); r("330", "HV_DRV", "HV_GATE", (55.6, 13.4, 180), g)
-add("D", "Diode:LL4148", "Diode_SMD:D_MiniMELF", "LL4148", "C3015531", {1: "HV_RAW", 2: "HV_SW"}, (64.4, 5.9, 180), g)
+add("D", "Diode:BAV21", "Diode_SMD:D_SOD-323", "BAV21WS", "C7420334", {1: "HV_RAW", 2: "HV_SW"}, (64.4, 5.9, 180), g)
 c("1u 100V", "HV_RAW", "GND", (66, 3.2, 180), g, C12); c("100n 100V", "HV_RAW", "GND", (69.6, 6.6, 90), g, C8)
 r("10k", "HV_RAW", "HV", (73, 9, 0), g, R8); c("1u 100V", "HV", "GND", (74.6, 11.6, 180), g, C12)
 r("510k", "HV_RAW", "HV_FB_MID", (71.6, 14.9, 270), g, R8); r("510k", "HV_FB_MID", "HV_FB", (71.6, 18.6, 270), g, R8); r("18k", "HV_FB", "GND", (69.2, 19.8, 180), g)
 r("1M", "HV", "HV_MON_MID", (75.4, 15.2, 270), g, R8); r("1M", "HV_MON_MID", "HV_MON", (75.4, 18.9, 270), g, R8); r("75k", "HV_MON", "GND", (75.4, 21.4, 0), g); c("100n", "HV_MON", "GND", (75.4, 22.6, 0), g)
 r("100k", "HV_TRIM", "HV_FB", (69.2, 21, 0), g); c("1u", "HV_TRIM", "GND", (66.8, 21, 180), g); r("10k", "HV_PWM", "HV_TRIM", (66.8, 22.2, 0), g); r("10k", "3V3", "HV_PWM", (64.4, 22.2, 0), g)
-add("D", "Diode:LL4148", "Diode_SMD:D_MiniMELF", "LL4148", "C3015531", {1: "HV_FB", 2: "HV_OFF"}, (65.6, 19.3, 0), g)
+add("D", "Diode:BAV21", "Diode_SMD:D_SOD-323", "BAV21WS", "C7420334", {1: "HV_FB", 2: "HV_OFF"}, (65.6, 19.3, 0), g)
 r("10k", "3V3", "HV_OFF", (61.8, 22.2, 0), g); add("Q", "Transistor_FET:BSS123", S23, "BSS123", "C78755", {1: "HV_EN", 2: "GND", 3: "HV_OFF"}, (68.6, 24.8, 180), g); r("100k", "HV_EN", "GND", (72, 24.8, 270), g)
 jig("HV", 29, 2, g)
 # hardware limit, no software: U18 compares HV_RAW x 75k/2.075M with 3V3A and grounds the switch gate above 91 V (88.6 to 94 V with 1 % parts). Runs from 5 V, so losing 3V3A also stops the boost
@@ -100,7 +104,7 @@ add("Q", "Transistor_FET:BSS123", S23, "BSS123", "C78755", {1: "HV_STOP", 2: "GN
 g = "vref"
 r("12k", "3V3A", "VREF_D", (15.2, 23.6, 270), g); r("10k", "VREF_D", "GND", (16.4, 23.6, 90), g); c("1u", "VREF_D", "GND", (17.6, 23.6, 270), g)
 add("U11", "station:LMV321", S235, "LMV321", "C7972", {1: "VREF_D", 2: "GND", 3: "VREF", 4: "VREF", 5: "3V3A"}, (21.0, 23.4, 0), g); c("100n", "3V3A", "GND", (24.2, 22.6, 0), g); jig("VREF", 8, 8, g)
-r("10k", "INJ", "INJ_D", (47.6, 23.0, 180), g); r("1k", "INJ_D", "GND", (47.6, 24.2, 180), g)          # 0.30 V x 1 pF = 8 p.e. on all channels
+r("10k", "INJ", "INJ_D", (54.9, 17.2, 180), g); r("1k", "INJ_D", "GND", (54.9, 16.0, 180), g)          # 0.30 V x 1 pF = 8 p.e. on all channels
 
 # ---- three identical channels. VTH = VREF - (VREF - Vpwm) x 1k/11.1k: 0 to 27 p.e. below the baseline
 for i, x in enumerate(CX):
@@ -111,7 +115,7 @@ for i, x in enumerate(CX):
     c("4.7p", tia, sig, (x + .2, 6.6, 0), g); r("39k", tia, sig, (x + .2, 7.8, 0), g); c("1p", "INJ_D", sig, (x + 2.8, 7.8, 180), g)
     add(f"U{12 + 2 * i}", "Amplifier_Operational:OPA356xxDBV", S235, "GS8051", "C157721", {1: tia, 2: "GND", 3: vf, 4: sig, 5: "3V3A"}, (x + .2, 10.7, 90), g)
     c("100n", "3V3A", "GND", (x - 2.9, 9.5, 180), g); c("100n", vf, "GND", (x + 3.0, 11.8, 0), g); r("330", "VREF", vf, (x + 3.0, 13.0, 180), g)
-    add(f"U{13 + 2 * i}", "Comparator:LMV7219M5", S235, "LMV7219", "C20613263", {1: f"CMP{i}", 2: "GND", 3: vt, 4: tia, 5: "3V3A"}, (x + .2, 16.0, 90), g)
+    add(f"U{13 + 2 * i}", "Comparator:LMV7219M5", S235, "LMV7219", "C20613263", {1: f"CMP{i}", 2: "GND", 3: vt, 4: f"CIN{i}", 5: "3V3A"}, (x + .2, 16.0, 90), g)
     c("100n", "3V3A", "GND", (x - 2.9, 14.8, 180), g); c("100n", vt, "GND", (x + 3.0, 16.8, 0), g); r("1k", "VREF", vt, (x + 3.0, 15.4, 180), g)
     r("6.8k", f"VPWMF{i}", vt, (x + 3.0, 18.0, 180), g); c("1u", f"VPWMF{i}", "GND", (x + 5.8, 18.6, 270), g); r("3.3k", f"VPWM{i}", f"VPWMF{i}", (x + 3.0, 19.3, 0), g)
     r("27", f"CMP{i}", f"HIT{i}", (x - .8, 19.4, 270), g); tp(tia, (x - 3.4, 12.2, 0), g)
@@ -119,4 +123,10 @@ for i, x in enumerate(CX):
     # tile trim: the transistor draws 0 to 0.12 mA through this tile's 47k and lowers its bias by 0 to 5.7 V
     add("Q", "Transistor_BJT:MMBT5551L", S23, "MMBT5551", "C152516", {1: f"TRIMF{i}", 2: f"TRIME{i}", 3: f"HVJ{i}"}, (x - 7.0, 8.4, 90), g); r("22k", f"TRIME{i}", "GND", (x - 6.6, 11.4, 0), g)
     r("10k", f"TRIM{i}", f"TRIMF{i}", (x - 6.6, 13.8, 180), g); c("1u", f"TRIMF{i}", "GND", (x - 6.6, 12.6, 0), g)
+# ---- one light per tile on the last free pins, each with a pad on the back: lit while the pin is low, like STATUS
+for i in range(3):
+    x = 27.9 + 3.2 * i; add("D", "Device:LED", "LED_SMD:LED_0603_1608Metric", f"HIT {i}", "C2286", {1: f"LED{i}", 2: f"LED{i}_A"}, (x, 22.2, 180), "mcu"); r("1k", "3V3", f"LED{i}_A", (x, 23.85, 0), "mcu"); jig(f"LED{i}", 9 + i, 8, "mcu")
+# ---- the comparator sees only the pulses: C + R (1 ms) keep dark current, up to 30 uA of it, and amplifier offset from shifting the threshold. Last, so that no other part is renumbered
+for i, x in enumerate(CX):
+    c("100n", f"TIA{i}", f"CIN{i}", (x + .2, 13.35, 0), f"ch{i}"); r("10k", "VREF", f"CIN{i}", (x + 3.0, 14.2, 180), f"ch{i}")
 NETS = sorted({n for p in PARTS for n in p["conn"].values() if n})

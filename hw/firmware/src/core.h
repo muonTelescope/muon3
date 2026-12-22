@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FW_VERSION "0.2.0"
+#define FW_VERSION "0.3.0"
 #define NCH 3
 
 // ---- settings kept in flash
@@ -12,7 +12,7 @@
 #define CFG_VERSION 1u
 typedef struct {
     uint32_t magic, version, serial;     // serial: write counter, the newer of the two copies wins
-    float vop25[NCH];                    // operating voltage of each tile's SiPM at 25 C, from its label. 0 = not entered: bias stays off
+    float vop25[NCH];                    // operating voltage of each tile's SiPM at 25 C, across the sensor, from its label. 0 = not entered: bias stays off
     float tc_v_per_c;                    // 0.060
     float mv_pe[NCH];                    // amplifier output for one photoelectron
     float thr_pe[NCH];                   // threshold, photoelectrons
@@ -20,7 +20,8 @@ typedef struct {
     float hv_cal;                        // measured / displayed bias
     uint32_t autostart;                  // 1: switch the bias on at power-up
     char label[33];
-    char pad[3];
+    uint8_t absent;                      // bit i: no tile on input i. It is left out of the bias plan and of the calibration
+    char pad[2];
     uint32_t crc;
 } config_t;
 void config_default(config_t *c);
@@ -35,13 +36,15 @@ float hv_to_duty(float v);
 float hv_from_adc(float raw, float cal);          // raw 0..4095
 float trim_duty(float drop_v, float vbe);         // 0..1
 float ntc_celsius(float raw);                     // NAN: open or shorted
+#define SENSOR_V 1.5f                             // the other side of each sensor sits at the amplifiers' baseline, not at ground
 #define TRIM_MAX_V 5.5f
 #define HV_MIN_V 53.5f
 #define HV_MAX_V 82.0f
 
 // ---- bias: shared supply for the neediest tile, trims pull the others down
 typedef struct { bool ok; float hv, drop[NCH]; uint8_t warn; } bias_plan_t;
-enum { WARN_TEMP = 1, WARN_TRIM = 2, WARN_RANGE = 4 };       // temperature guessed; a tile sits above its target; supply out of range
+enum { WARN_TEMP = 1, WARN_TRIM = 2, WARN_RANGE = 4,         // temperature guessed; a tile sits above its target; supply out of range
+       WARN_STUCK = 8, WARN_ZERO = 16, WARN_ABSENT0 = 32 };  // a comparator is on more than a fifth of the time: hits are lost; comparator offset not found; 32, 64, 128: tile 0, 1, 2 marked absent
 bias_plan_t bias_plan(const config_t *c, const float temp_c[NCH]);
 
 typedef enum { BIAS_OFF, BIAS_RAMP, BIAS_SETTLE, BIAS_ON, BIAS_FAULT } bias_state_t;
@@ -100,5 +103,8 @@ void label_clean(char *s);
 float width_median(const uint16_t h[WIDTH_BINS]);                               // ns; NAN below 8 pulses
 
 // ---- calibration
-float staircase_mv_pe(const float *mv, const float *hz, int n);                 // spacing of the steps in a dark-count threshold scan; 0 = not found
+float staircase_mv_pe(const float *mv, const float *hz, int n);                 // spacing of the steps in a dark-count threshold scan, wherever the first one sits; 0 = not found
+typedef struct { float a, b; } bisect_t;                                        // a: comparator on, b: off, mV
+static inline float bisect_mid(const bisect_t *q) { return (q->a + q->b) / 2; }
+static inline void bisect_step(bisect_t *q, bool on) { if (on) q->a = bisect_mid(q); else q->b = bisect_mid(q); }
 float half_height_mv(const float *mv, const float *hits, int n, float shots);   // threshold at which half the test pulses are seen

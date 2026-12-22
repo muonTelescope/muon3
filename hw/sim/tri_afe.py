@@ -50,7 +50,9 @@ X2 vr sig TIA AMP VOS={{VOA}}
 Vr vr 0 {VREF}
 Rf TIA sig {{RF}}
 Cf TIA sig {{CF}}
-X3 vt TIA cmp CMP VOS={{VOC}}
+Cac TIA cin 100n
+Rac cin vr 10k
+X3 vt cin cmp CMP VOS={{VOC}}
 Vt vt 0 {{VTH}}
 Rh cmp HIT 27
 Ch HIT 0 8p
@@ -58,7 +60,7 @@ Ch HIT 0 8p
 """
 def ng(body, name):
     f = os.path.join(OUT, name + ".cir"); open(f, "w").write("* " + name + "\n" + body)
-    r = subprocess.run(["ngspice", "-b", f], capture_output=True, text=True, timeout=100, cwd=OUT)
+    r = subprocess.run([os.environ.get("NGSPICE_BIAS", "ngspice") if "/bias_" in f else "ngspice", "-b", f], capture_output=True, text=True, timeout=100, cwd=OUT)      # NGSPICE_BIAS: another ngspice for the switching bias deck, which version 46 runs over 100 times slower than 41
     m = {a.lower(): float(b) for a, b in re.findall(r"^(\w+)\s*=\s*([-+0-9.eE]+)", r.stdout, re.M)}
     if not m: print(name, "NO RESULT", (r.stdout + r.stderr)[-400:])
     return m

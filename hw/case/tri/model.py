@@ -82,6 +82,7 @@ def panel():
     for x, z in holes: m.cyl(x, Y0 - 1, z, 8.0, STAND + 1, w="boss")
     for x, z in holes: m.cyl(x, YP - 1, z, INS_D, PANEL + STAND + 2, cut=True, w="insert")
     for z in (CZ - 11, CZ + 11): m.cyl(CX + 30, YP - 1, z, 5.4, PANEL + 2, cut=True, w="M5")
+    if "clip" in B: x0, y0, x1, y1 = B["clip"]; m.box(bx(x1) - 1.8, bx(x0) + 1.8, YP - 1, Y0 + 1, bz(y1) - 1.8, bz(y0) + 1.8, cut=True, w="debug clip")      # TC2030-CLIP goes on from behind
     return m.box(CX - 30, CX + 20, YP - 1, Y0 + 1, CZ + B["h"] / 2 + 3, CZ + B["h"] / 2 + 9, cut=True, w="cable slot")
 RH = next(q["ref"] for q in B["parts"] if q["lcsc"] == "C2848306")
 PORT = mid("J9")[0]
@@ -96,7 +97,7 @@ def lid():
     for i in range(2): m.box(bx(mid(RH)[0] - 1.6 + 3 * i) - .8, bx(mid(RH)[0] - 1.6 + 3 * i) + .8, Y0 + 2, YC, *zb, cut=True, w="humidity vent")
     for i in (k for k in range(6) if 52 + 4.5 * k < B["w"] - 2 and abs(52 + 4.5 * k - PORT) > 8.5): m.box(bx(52 + 4.5 * i) - 1, bx(52 + 4.5 * i) + 1, Y0 + 2, YC, *zb, cut=True, w="vent")
     for i in range(14): m.box(bx(9 + 5 * i) - 1, bx(9 + 5 * i) + 1, Y0 + 2, YC, *zt, cut=True, w="vent")
-    for r, d in (("SW1", 3.0), ("D1", 2.0)): x, y = mid(r); m.cyl(bx(x), YC - 1, bz(y), d, TOP + 2, cut=True, w=r)
+    for r, d in (("SW1", 3.0), ("D1", 2.0)) + tuple((q["ref"], 2.0) for q in B["parts"] if q.get("value", "").startswith("HIT ")): x, y = mid(r); m.cyl(bx(x), YC - 1, bz(y), d, TOP + 2, cut=True, w=r)
     return m
 def cap(i):
     z = ZT[i]; m = M(f"SiPM cap {i}").box(COUP - 13, COUP + 13, L - 3, L + 12.8, z - 7.2, z + 7.2)
@@ -136,7 +137,7 @@ REF = {**FRAME, **{f"tile_{i}": tile(i) for i in range(3)}, **{f"coupler_{i}": c
 def cli(name, cmds, *extra):
     f = f"{OUT}/{name}.json"; json.dump(dict(commands=cmds), open(f, "w")); r = subprocess.run([CLI, "run", f, "--quiet", *extra], capture_output=True, text=True); return name, r.returncode, (r.stderr + r.stdout)[-700:]
 if __name__ == "__main__":
-    json.dump(dict(phone=None if PHONE == "none" else dict(name=PHONE, w=PH[0], h=PH[1], d=PH[2], sw=PH[4], sh=PH[5], sdz=PH[6], x=HX, y=HY - HT, z=HZ), port=bx(PORT), W=B["w"], H=B["h"], tile=TILE, pitch=PITCH, Y0=Y0, YB=YB, YT=YT, YC=YC, YL=YL, YR=YR, YF=YF, Z0=Z0, Z1=Z1, CX=CX, CZ=CZ, RAIL=RAIL, PX=PX, ZB=ZB, RX=RX, frame=list(FRAME), prints=list(PRINT), COUP=COUP, L=L, Q=Q, holes=holes, zt=ZT, jacks=[bx(x) for x in B["jack_x"]], ytop=bz(0)), open(OUT + "/params.json", "w"), indent=1)
+    json.dump(dict(phone=None if PHONE == "none" else dict(name=PHONE, w=PH[0], h=PH[1], d=PH[2], sw=PH[4], sh=PH[5], sdz=PH[6], x=HX, y=HY - HT, z=HZ), port=bx(PORT), tag=B.get("tag"), W=B["w"], H=B["h"], tile=TILE, pitch=PITCH, Y0=Y0, YB=YB, YT=YT, YC=YC, YL=YL, YR=YR, YF=YF, Z0=Z0, Z1=Z1, CX=CX, CZ=CZ, RAIL=RAIL, PX=PX, ZB=ZB, RX=RX, frame=list(FRAME), prints=list(PRINT), COUP=COUP, L=L, Q=Q, holes=holes, zt=ZT, jacks=[bx(x) for x in B["jack_x"]], ytop=bz(0)), open(OUT + "/params.json", "w"), indent=1)
     jobs = [(n, m.c, "--out", f"{OUT}/{n}.step", "--out", f"{OUT}/{n}.stl") for n, m in {**PRINT, **REF}.items()]
     with ThreadPoolExecutor(3) as X: bad = [r for r in X.map(lambda j: cli(*j), jobs) if r[1]]
     [print("FAILED", *r) for r in bad]

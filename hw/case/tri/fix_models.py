@@ -4,7 +4,7 @@ import math, os, re, sys
 src, dst, MD, KD = sys.argv[1:5]; s = open(src, encoding="utf8").read()
 LIB = {"C100023": ("Package_SO.3dshapes/SOIC-8_3.9x4.9mm_P1.27mm", "ic"), "C478093": ("Package_SO.3dshapes/MSOP-10_3x3mm_P0.5mm", "ic"), "C135260": ("Inductor_SMD.3dshapes/L_APV_ANR4030", "2"),
        "C13832": ("Capacitor_SMD.3dshapes/C_1206_3216Metric", "2"), "C17414": ("Resistor_SMD.3dshapes/R_0805_2012Metric", "2"), "C2286": ("LED_SMD.3dshapes/LED_0603_1608Metric", "2"),
-       "C3015531": ("Diode_SMD.3dshapes/D_MiniMELF", "2"), "C78755": ("Package_TO_SOT_SMD.3dshapes/SOT-23", "sot"), "C8545": ("Package_TO_SOT_SMD.3dshapes/SOT-23", "sot")}
+       "C3015531": ("Diode_SMD.3dshapes/D_MiniMELF", "2"), "C7420334": ("Diode_SMD.3dshapes/D_SOD-323", "2"), "C78755": ("Package_TO_SOT_SMD.3dshapes/SOT-23", "sot"), "C8545": ("Package_TO_SOT_SMD.3dshapes/SOT-23", "sot")}
 parts = re.split(r"(?=\(footprint )", s); out = [parts[0]]; miss = set()
 for b in parts[1:]:
     m = re.search(r'\(model "[^"]*/parts/(C\d+)/model\.step".*', b)

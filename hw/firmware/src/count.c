@@ -22,6 +22,9 @@ static uint32_t edges_total[NCH], edges_taken[NCH];
 static counts_t acc;
 static repeating_timer_t timer;
 static uint16_t widths[NCH][WIDTH_BINS];
+static const uint TILE_LED[NCH] = {PIN_LED_TILE0, PIN_LED_TILE1, PIN_LED_TILE2};
+static volatile bool shone;
+static uint8_t glow[NCH];                                                      // 2 ms steps left
 
 static bool drain(repeating_timer_t *t) {
     (void)t;
@@ -30,13 +33,15 @@ static bool drain(repeating_timer_t *t) {
     if (last_left - left >= RING && left < last_left) acc.overflow = true;      // the ring was lapped. (left > last_left: count reloaded, once per 4e9 events)
     last_left = left;
     uint events = 0, p = 0, w[NCH], seen = 0; bool one = true;
-    for (; tail != head; tail = (tail + 1) % RING) { p = ring[tail] & 7; acc.pattern[p]++; events++; }
+    for (; tail != head; tail = (tail + 1) % RING) { p = ring[tail] & 7; acc.pattern[p]++; events++; if (p & (p - 1)) for (int i = 0; i < NCH; i++) if (p >> i & 1) glow[i] = 25; }      // 50 ms of light per coincidence
     // A width belongs to a coincidence if this 2 ms slice holds one event and exactly its tiles delivered one width each. At 100 pulses/s that keeps most of them
     for (int i = 0; i < NCH; i++) for (int k = 0; !pio_sm_is_rx_fifo_empty(pio1, i); k++) { w[i] = pio_sm_get(pio1, i); seen |= 1u << i; if (k) one = false; }
     if (events == 1 && one && seen == p && (p & (p - 1))) for (int i = 0; i < NCH; i++) if (p >> i & 1) { uint16_t *h = &widths[i][w[i] < WIDTH_BINS ? w[i] : WIDTH_BINS - 1]; if (*h < 65535) ++*h; }
     for (int i = 0; i < NCH; i++) { uint16_t c = pwm_get_counter(slice[i]); edges_total[i] += (uint16_t)(c - last_pwm[i]); last_pwm[i] = c; }
+    if (t) for (int i = 0; i < NCH; i++) { gpio_put(TILE_LED[i], !glow[i]); if (glow[i]) { glow[i]--; shone = true; } }
     return true;
 }
+bool count_shone(void) { bool s = shone; shone = false; return s; }
 void count_take(counts_t *c) {
     uint32_t s = save_and_disable_interrupts(); drain(NULL); *c = acc; acc = (counts_t){0};
     for (int i = 0; i < NCH; i++) c->edges[i] = edges_total[i] - edges_taken[i], edges_taken[i] = edges_total[i];
@@ -50,6 +55,7 @@ uint32_t count_edges(int ch) { uint32_t s = save_and_disable_interrupts(); drain
 
 void count_init(void) {
     hard_assert(clock_get_hz(clk_sys) == 125000000);                            // the 120 ns window is counted in system clocks
+    for (int i = 0; i < NCH; i++) { gpio_init(TILE_LED[i]); gpio_put(TILE_LED[i], 1); gpio_set_dir(TILE_LED[i], true); }
     PIO pio = pio0; uint g = pio_add_program(pio, &gate_program), j = pio_add_program(pio, &judge_program);
     for (uint i = 0; i < NCH; i++) {
         // the pin belongs to PWM (edge counter); PIO can read any pin whatever its function. No pull: the comparator drives it
