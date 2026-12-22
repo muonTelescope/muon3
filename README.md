@@ -27,7 +27,7 @@ radiation monitoring, and possibly meteorology and other open research. Muon3 is
 | Hourly statistical error | 1.0 % for one station |
 | Coincidences | all seven patterns of three tiles, sorted in hardware, 120 ns window |
 | Board | 79 × 46 mm, 4 layers, 190 parts on one side, KiCad |
-| Board price | **$32.04** each for five green boards; about $12 each for 100 black ones. Before shipping and tax |
+| Board price | **$33.06** each for five green boards, $23.75 for ten; about $12 each for 100 black ones. Before shipping and tax |
 | Phone | Android, charged and connected by one USB-C cable. An iPhone fits and charges, but gets no data |
 | Other sensors | air pressure, humidity, temperature, tilt, light, three tile thermometers, and a port for more |
 | Storage | about 12 weeks of one-minute records on the board |
@@ -268,7 +268,10 @@ their pressure compared with a weather station regularly. The firmware finds a B
 
 ### Twelve shapes, 512 of each
 
-![The 12 tile shapes, drawn to scale](hw/docs/tri/tile_shapes.png)
+![The 12 tile shapes with their fiber loops, drawn to scale](hw/docs/tri/tile_shapes.png)
+
+Each tile has one 1 mm fiber laid in a loop, with both ends at the light sensor. The simulated loops are 44 to 64 cm long, and an average point on a tile is 14 to 19 mm
+from the fiber. They follow the published sPHENIX design, not GSU's drawings, so the real grooves may differ.
 
 The inner calorimeter has 32 sectors, each with 8 rows of 24 tiles: **6,144 tiles, each with its own light sensor**. The 24 tiles of a row are 12 shapes, each used
 once on either side of the middle. A tile from the other side is the same shape turned over.
@@ -465,32 +468,34 @@ A second, independent [design review](hw/review/README.md) found several of thes
 
 ## 7. Cost
 
-**Quoted by JLCPCB on 22 December 2026**, in US dollars, before shipping, tax and coupons. Nothing was ordered.
+**Quoted by JLCPCB on 22 December 2026**, in US dollars, before shipping, tax and coupons. Five green boards were submitted that day for file review, before payment; the exact files are in the
+[REV 0.1 DEV release](https://github.com/muonTelescope/muon3/releases/tag/v0.1.0-dev).
 
 | Quote | Assembly | Boards | Parts | Assembly and fees | Total | Each |
 |---|---|---|---|---|---|---|
-| 5 single boards, **green** | Economic | $8.00 | $66.03 | $86.18 | $160.21 | **$32.04** |
+| 5 single boards, **green** | Economic | $13.10 | $66.03 | $86.18 | $165.31 | **$33.06** |
+| 10 single boards, **green** | Economic | $19.20 | $119.02 | $99.23 | $237.45 | **$23.75** |
 | 5 single boards, **black** | Standard | $21.10 | $67.22 | $132.59 | $220.91 | **$44.18** |
 | 100 black boards, as 10 panels of 10 | Standard | $91.20 | $890.56 | $240.29 | $1222.05 | **$12.22** |
 
-The green quote is for the final files. The two black ones are from earlier the same day, before six small parts and the new diode were added.
+All prices include lead-free solder finish. The green quotes are for the final files; for five boards, JLCPCB's $5.10 for lead-free is added to a $160.21 quote with the default leaded finish. The two black ones are from earlier the same day, before six small parts and the new diode were added.
 
-- **The first five boards will be green.** Black needs JLCPCB's dearer Standard assembly, about $60 more for five, and hides the tracks when debugging. At 100 boards the
+- **The first five boards will be green.** Black needs JLCPCB's dearer Standard assembly, about $56 more for five, and hides the tracks when debugging. At 100 boards the
   color itself adds only $8.
 - **Fixed fees dominate small orders:** $62 (Economic) or $84 (Standard) is just for loading the parts.
 - **Dearest parts at 100:** 16 MB flash ($1.44), humidity sensor ($1.21), RP2040 ($0.85), three amplifiers ($0.83), pressure sensor ($0.81).
 - **Not included:** tiles, coax, thermistors, USB supply, phone and frame. The frame needs roughly $25 of metal at retail prices, a guess from online listings.
 
 <details>
-<summary><b>Delivered to Germany: about $49 each for five, $15 each for 100 (estimate)</b></summary>
+<summary><b>Delivered to Germany: about $50 each for five, $34 for ten, $15 for 100 (estimate)</b></summary>
 
-| | 5 green | 5 black | 100 black |
-|---|---|---|---|
-| Boards, from the quotes | $160 | $221 | $1222 |
-| UPS Express Saver (DDP), 0.5, 0.6 and 5.1 kg | $29 | $30 | $64 |
-| German VAT, 19 % | $36 | $48 | $244 |
-| Carrier's tax-handling fee, €15.70 minimum | $18 | $18 | $18 |
-| **Total** | **$243, $49 each** | **$317, $63 each** | **$1548, $15 each** |
+| | 5 green | 10 green | 5 black | 100 black |
+|---|---|---|---|---|
+| Boards, from the quotes | $165 | $237 | $221 | $1222 |
+| UPS Express Saver (DDP), 0.5, 0.9, 0.6 and 5.1 kg | $29 | $32 | $30 | $64 |
+| German VAT, 19 % | $37 | $51 | $48 | $244 |
+| Carrier's tax-handling fee, €15.70 minimum | $18 | $18 | $18 | $18 |
+| **Total** | **$249, $50 each** | **$338, $34 each** | **$317, $63 each** | **$1548, $15 each** |
 
 JLCPCB's DDP shipping collects the tax with the order. Shipping is read between JLCPCB's prices for nearby weights. Customs duty is not included, because JLCPCB states no
 rate for assembled boards. Its [tax FAQ](https://jlcpcb.com/help/article/eu-customs-reform-faq) and
@@ -522,7 +527,7 @@ Upload `muon3-tri-gerbers.zip`, `bom.csv` and `cpl.csv` from `hw/out/tri/` to JL
 | Setting | First five | 100 or more |
 |---|---|---|
 | Files | `hw/out/tri/` | `hw/out/tri/panel/` |
-| Board | 4 layers, 1.6 mm, 0.3 mm vias, "Remove Mark" | the same |
+| Board | 4 layers, 1.6 mm, 0.3 mm vias, **LeadFree HASL** (the default finish contains lead), "Remove Mark" | the same |
 | Color and assembly | green, Economic, top side | black, Standard, top side |
 | Panel | single pieces | "Panel by Customer", 2 × 5, rails "Added by Customer" |
 | Parts list | as uploaded | choose "Complete File", or the parts are multiplied by ten again |

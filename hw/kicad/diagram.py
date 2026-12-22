@@ -3,7 +3,7 @@ Needs kicad-cli, magick and rsvg-convert."""
 import base64, html, os, subprocess, tempfile
 import circuit as C
 H = os.path.dirname(os.path.abspath(__file__)); DOC = H + "/../docs/tri"; T = tempfile.mkdtemp(); F = 'font-family="Helvetica, Arial, sans-serif"'
-COL = dict(sig="#2F80ED", bias="#E5484D", pwr="#E08A00", mcu="#8E4EC6", phone="#1E9E5A", env="#0E9AA7"); INK, MUT = "#16181D", "#5B616E"
+COL = dict(sig="#2F80ED", bias="#E5484D", pwr="#E08A00", mcu="#8E4EC6", phone="#1E9E5A", env="#0E9AA7"); INK, MUT, FIB = "#16181D", "#5B616E", "#17A34A"
 NAME = dict(sig="Muon signal", bias="High voltage", pwr="Power", mcu="Controller", phone="Phone", env="Weather and motion")
 R = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 AREAS = [("sig", R(x - 8.9, .7, x + (6.9 if x < 46 else 5.7), 20.4)) for x in C.CX] + [("sig", R(14.4, 21.3, 25.2, 25.8)), ("sig", R(25.6, 20.7, 36.0, 24.8)), ("env", R(.4, 20.7, 7.7, 28.3)), ("sig", R(.4, 29.2, 7.7, 37.3)), ("pwr", R(8.4, 26.2, 24.1, 45.6)), ("env", R(24.4, 37.0, 40.4, 44.2)), ("env", R(25.4, 29.4, 30.6, 34.6)), ("bias", [(57.0, .7), (78.5, .7), (78.5, 26.6), (65.8, 26.6), (65.8, 23.0), (53.4, 23.0), (53.4, 19.9), (57.0, 19.9), (57.0, 14.6), (53.4, 14.6), (53.4, 8.4), (57.0, 8.4)]),
@@ -75,7 +75,9 @@ def firmware():
 def wiring():
     b = DEFS + text(50, 58, "Station wiring", 38, w=700) + text(50, 94, "Everything that is plugged in when a station is built. The circled numbers are the order to connect them, with the power off.", 22, MUT)
     for i, y in enumerate((150, 300, 450)):
-        b += bx(50, y, 330, 110, "sig", f"Tile {('top', 'middle', 'bottom')[i]}", "wrapped scintillator, fiber,", "light sensor with a U.FL cable") + ar([(380, y + 40), (806, y + 40)], "sig", 7, "U.FL coax: signal on the pin, up to 84 V on the shell" if i == 0 else None, (594, y + 26)) + ar([(380, y + 80), (700, y + 80), (700, 640), (806, 640)] if i < 2 else [(380, y + 80), (700, y + 80)], "env", 3, "thermistor on the tile" if i == 0 else None, (540, y + 104))
+        b += bx(50, y, 330, 110, "sig", "") + text(274, y + 38, f"Tile {('top', 'middle', 'bottom')[i]}", 24, w=700, a="middle") + text(274, y + 65, "scintillator, fiber,", 19, MUT, a="middle") + text(274, y + 90, "sensor, U.FL cable", 19, MUT, a="middle")
+        P = tile(1); f = lambda u, v: (62 + v * .58, y + 55 + (u - 60.4) * .58); b += f'<polygon points="{" ".join("%.1f,%.1f" % f(*q) for q in P["hull_xy"])}" fill="#fff" stroke="{INK}" stroke-width="2" stroke-linejoin="round"/>' + fiber(P, f, 2.5) + '<circle cx="%.1f" cy="%.1f" r="5.5" fill="%s"/>' % (*f(65.9, 189), COL["sig"])
+        b += ar([(380, y + 40), (806, y + 40)], "sig", 7, "U.FL coax: signal on the pin, up to 84 V on the shell" if i == 0 else None, (594, y + 26)) + ar([(380, y + 80), (700, y + 80), (700, 640), (806, 640)] if i < 2 else [(380, y + 80), (700, y + 80)], "env", 3, "thermistor on the tile" if i == 0 else None, (540, y + 104))
     b += f'<rect x="810" y="130" width="420" height="640" rx="18" fill="{COL["mcu"]}" fill-opacity=".08" stroke="{COL["mcu"]}" stroke-width="4"/>' + text(1020, 740, "Station board, in its case", 24, w=700, a="middle")
     for y, t in ((190, "TILE 2"), (340, "TILE 1"), (490, "TILE 0")): b += f'<rect x="822" y="{y-24}" width="130" height="48" rx="8" fill="#fff" stroke="{COL["sig"]}" stroke-width="3"/>' + text(887, y + 8, t, 21, w=700, a="middle")
     b += f'<rect x="822" y="616" width="150" height="48" rx="8" fill="#fff" stroke="{COL["env"]}" stroke-width="3"/>' + text(897, 648, "TILE TEMP", 21, w=700, a="middle")
@@ -104,15 +106,18 @@ def network():
     b += G(950, 440, 320, 110, "Corrections", "air pressure, upper-air", "temperature, tile gain") + ar([(1110, 440), (1110, 344)], "env", 3) + G(500, 440, 300, 110, "Outside data", "weather models,", "neutron monitors") + ar([(800, 495), (946, 495)], "env", 3)
     b += bx(50, 440, 300, 110, "phone", "Or a computer", "reads the station over USB", "with muon3.py (written)") + ar([(200, 340), (200, 436)], "phone", 3)
     out("network", 1800, 600, b)
+def tile(t):
+    import json; return json.load(open(f"{H}/../../sim/geant4/gdml/mesh/InnerHCalTile{t:02d}_EJ200_mesh.json"))["params"]
+def fiber(P, f, w): return f'<polyline points="{" ".join("%.1f,%.1f" % f(*q) for q in P["fiber_path_xy"])}" fill="none" stroke="{FIB}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round"/>'
 def tiles():
-    import json
-    b = text(50, 58, "The 12 tile shapes", 38, w=700) + text(50, 94, "Drawn to scale. All are 191 mm between the parallel edges and 7 mm thick. Blue: where the fiber reaches the light sensor.", 22, MUT); s = 1.5; x = 50; y = 150; row = 0
+    b = text(50, 58, "The 12 tile shapes", 38, w=700) + text(50, 94, "Drawn to scale. All are 191 mm between the parallel edges and 7 mm thick. Green: the 1 mm fiber loop used in the simulations. Blue: where it meets the light sensor.", 22, MUT); s = 1.5; x = 50; y = 150; row = 0
     for t in range(1, 13):
-        P = json.load(open(f"{H}/../../sim/geant4/gdml/mesh/InnerHCalTile{t:02d}_EJ200_mesh.json"))["params"]; h = P["hull_xy"]; X0 = min(q[0] for q in h); Y1 = max(q[1] for q in h); w = (max(q[0] for q in h) - X0) * s
+        P = tile(t); h = P["hull_xy"]; X0 = min(q[0] for q in h); Y1 = max(q[1] for q in h); w = (max(q[0] for q in h) - X0) * s
         if x + w > 1760: x = 50; y += 191 * s + 95
-        fx = (P["fiber_exit"]["left"][0] + P["fiber_exit"]["right"][0]) / 2; b += f'<polygon points="{" ".join(f"{x+(u-X0)*s:.1f},{y+(Y1-v)*s:.1f}" for u, v in h)}" fill="#E9EEF6" stroke="{INK}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="{x+(fx-X0)*s:.1f}" cy="{y+4}" r="8" fill="{COL["sig"]}"/>'
-        cx = x + sum(q[0] - X0 for q in h) / 4 * s; b += text(cx, y + 150, f"{t:02d}", 34, w=700, a="middle") + text(cx, y + 178, f"{abs(sum(h[i][0]*h[i-1][1]-h[i-1][0]*h[i][1] for i in range(4)))/200:.0f} cm²", 20, MUT, a="middle") + text(x + (h[0][0] + h[1][0] - 2 * X0) / 2 * s, y + 191 * s + 28, f"{h[1][0]-h[0][0]:.0f} mm", 19, MUT, a="middle") + text(x + (h[2][0] + h[3][0] - 2 * X0) / 2 * s, y - 10, f"{h[2][0]-h[3][0]:.0f} mm", 19, MUT, a="middle"); x += w + 34
-    out("tile_shapes", 1800, int(y + 191 * s + 60), b)
+        fx = (P["fiber_exit"]["left"][0] + P["fiber_exit"]["right"][0]) / 2; b += f'<polygon points="{" ".join(f"{x+(u-X0)*s:.1f},{y+(Y1-v)*s:.1f}" for u, v in h)}" fill="#E9EEF6" stroke="{INK}" stroke-width="2.5" stroke-linejoin="round"/>{fiber(P, lambda u, v: (x + (u - X0) * s, y + (Y1 - v) * s), 3.5)}<circle cx="{x+(fx-X0)*s:.1f}" cy="{y+4}" r="8" fill="{COL["sig"]}"/>'
+        q = P["fiber_path_xy"]; k = [q[i-1][0] * q[i][1] - q[i][0] * q[i-1][1] for i in range(len(q))]; cx, cy = (sum((q[i-1][j] + q[i][j]) * k[i] for i in range(len(q))) / 3 / sum(k) for j in (0, 1)); cx, cy = x + (cx - X0) * s, y + (Y1 - cy) * s; b += text(cx, cy - 7, f"{t:02d}", 34, w=700, a="middle") + text(cx, cy + 18, f"{abs(sum(h[i][0]*h[i-1][1]-h[i-1][0]*h[i][1] for i in range(4)))/200:.0f} cm²", 20, MUT, a="middle") + text(x + (h[0][0] + h[1][0] - 2 * X0) / 2 * s, y + 191 * s + 28, f"{h[1][0]-h[0][0]:.0f} mm", 19, MUT, a="middle") + text(x + (h[2][0] + h[3][0] - 2 * X0) / 2 * s, y - 10, f"{h[2][0]-h[3][0]:.0f} mm", 19, MUT, a="middle"); x += w + 34
+    y += 191 * s + 78; b += text(50, y, "The loops follow the published sPHENIX design, not GSU's drawings, so real grooves may differ. On the two test tiles the sensor sits nearer a corner than shown here.", 21, MUT)
+    out("tile_shapes", 1800, int(y + 34), b)
 def layers():
     b = text(50, 58, "The four copper layers", 38, w=700) + text(50, 94, "Seen from the front. The second layer is one unbroken ground plane, so every signal has its return path right below it.", 22, MUT); s = 860
     for i, (l, t, c) in enumerate((("F", "1  Front: parts and signals", "#C83434"), ("In1", "2  Ground", "#4D7F4D"), ("In2", "3  Power areas", "#B07A00"), ("B", "4  Back: signals and test pads", "#2F6FC4"))):
