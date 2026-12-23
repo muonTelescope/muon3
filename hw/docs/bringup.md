@@ -1,4 +1,4 @@
-# Bring-up and test: station board REV 0.1 DEV
+# Bring-up and test: station board REV 0.1 and 0.2 DEV
 
 For the first five boards. **No board has been powered yet, so every expected value here comes from the design, the parts' datasheets or a simulation.** Write down what
 you measure: the first board tests the design, the other four test the assembly.
@@ -17,6 +17,17 @@ Finish every stage on board 1 before powering board 2. Boards 2 to 5 then need o
 | [7](#7-phone-memory-and-a-long-run) | Does it charge a phone, keep its data and run for days? | 5 V, 3 A |
 
 ![Where to probe](tri/probes.png)
+
+**REV 0.2 boards** have the same circuit, and every pad is in the same place, so this map and all the steps apply. Only the printing differs, and neither version prints TP numbers. The names on the back mean:
+
+| Printed | Test pad |
+|---|---|
+| 5V, GND, 3V3, 3V3A, BOOT | TP1, TP2, TP3, TP4, TP5 |
+| SWCLK, SWDIO, RUN | TP6, TP7, TP8 |
+| HV | TP9 |
+| VREF | TP10 |
+| BIAS 0, BIAS 1, BIAS 2 | TP12, TP14, TP16 |
+| 0, 1, 2 beside VREF (tile lights) | TP17, TP18, TP19 |
 
 ## Safety
 

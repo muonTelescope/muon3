@@ -14,7 +14,7 @@ radiation monitoring, and possibly meteorology and other open research. Muon3 is
 
 *Left: the station. Right: muon tracks from the Geant4 simulation, drawn in the same CAD model.*
 
-> **Status, 22 December 2026: designed and simulated, not built.** The board files are ready to order (REV 0.1 DEV). The firmware passes its tests in an
+> **Status, 23 December 2026: designed and simulated, not built.** The board files are ready to order (REV 0.2 DEV). The firmware passes its tests in an
 > emulator but has never run on a real board. The Android app and the data server do not exist yet. **Every number here is a simulation result or an estimate
 > unless it says otherwise.** Prices come from [JLCPCB quotes](#7-cost).
 
@@ -84,11 +84,18 @@ differences between stations, which must be corrected first. That is why the sta
 |---|---|
 | ![Close view of the sensors and controller](hw/docs/tri/macro.jpg) | ![Back of the board](hw/docs/tri/board_back.jpg) |
 
-*Rendered from the KiCad files, with every track, via, solder-mask opening and label. The first five boards will be green.*
+*Rendered from the KiCad files, with every track, via, solder-mask opening and label. These show REV 0.1.*
+
+**REV 0.2 DEV is the version to order.** It has the same circuit, tracks and parts as REV 0.1, with new printing: a grid on the back that lines up with the test pads, and labels that say what each part does.
+Part numbers such as U12 are no longer printed, so use the board map below to find them. The first five boards will be green, not black as shown.
+
+| REV 0.2 front | REV 0.2 back |
+|---|---|
+| ![REV 0.2 front](hw/docs/tri/silk_grid_front.jpg) | ![REV 0.2 back](hw/docs/tri/silk_grid.jpg) |
 
 ![What is where on the board](hw/docs/tri/board_map.png)
 
-**Design files:** [KiCad project](hw/kicad/station) · [schematic (PDF)](hw/docs/tri/schematic.pdf) · [parts and placement as code](hw/kicad/circuit.py)
+**Design files:** [REV 0.2 board](hw/kicad/next) · [KiCad project with schematic, REV 0.1 printing](hw/kicad/station) · [schematic (PDF)](hw/docs/tri/schematic.pdf) · [parts and placement as code](hw/kicad/circuit.py)
 
 <details>
 <summary><b>Every block, its part, and why it was chosen</b></summary>
@@ -505,8 +512,8 @@ A second, independent [design review](hw/review/README.md) found several of thes
 
 ## 7. Cost
 
-**Quoted by JLCPCB on 22 December 2026**, in US dollars, before shipping, tax and coupons. Five green boards were submitted that day for file review, before payment; the exact files are in the
-[REV 0.1 DEV release](https://github.com/muonTelescope/muon3/releases/tag/v0.1.0-dev).
+**Quoted by JLCPCB on 22 December 2026**, in US dollars, before shipping, tax and coupons. They were made with the REV 0.1 files. The REV 0.2 files, which differ only in
+the printing, came to $165.53 for five green boards on 23 December. The exact files are in the [REV 0.2 DEV release](https://github.com/muonTelescope/muon3/releases/tag/v0.2.0-dev).
 
 | Quote | Assembly | Boards | Parts | Assembly and fees | Total | Each |
 |---|---|---|---|---|---|---|
@@ -534,7 +541,16 @@ All prices include lead-free solder finish. The green quotes are for the final f
 | Carrier's tax-handling fee, €15.70 minimum | $18 | $18 | $18 | $18 |
 | **Total** | **$249, $50 each** | **$338, $34 each** | **$317, $63 each** | **$1548, $15 each** |
 
-JLCPCB's DDP shipping collects the tax with the order. Shipping is read between JLCPCB's prices for nearby weights. Customs duty is not included, because JLCPCB states no
+**At checkout on 23 December, five green boards came to $239 delivered to Germany:** $165.53 for the boards, $31.86 for UPS (DDP), $40.09 for duties and taxes, and a tax-handling fee of only $1.80,
+far below the published minimum used in the table.
+
+| Shipping five boards (0.54 kg) to Germany, JLCPCB's quote page, 23 December | Price | Business days |
+|---|---|---|
+| DHL Express (DDP) | $25.50 | 2–4 |
+| FedEx Express (DDP) | $26.03 | 3–5 |
+| UPS Express Saver (DDP) | $30.35 | 2–4 |
+
+JLCPCB's DDP shipping collects the tax with the order. In the first table, shipping is read between JLCPCB's prices for nearby weights. Customs duty is not included, because JLCPCB states no
 rate for assembled boards. Its [tax FAQ](https://jlcpcb.com/help/article/eu-customs-reform-faq) and
 [customs page](https://jlcpcb.com/help/article/Customs,-Duties-and-Taxes) disagree on who collects VAT above €150, so check that line before paying.
 
@@ -558,12 +574,14 @@ the panel is broken.
 
 ### Order the board
 
-Upload `muon3-tri-gerbers.zip`, `bom.csv` and `cpl.csv` from `hw/out/tri/` to JLCPCB. If that folder is missing, [generate the files](#9-regenerate-everything) first.
+For single boards, download the Gerber zip, parts list and placement file from the [REV 0.2 DEV release](https://github.com/muonTelescope/muon3/releases/tag/v0.2.0-dev) and upload them to JLCPCB.
+
+The files in `hw/out/tri/`, including the panel of ten, still have the REV 0.1 printing. If that folder is missing, [generate the files](#9-regenerate-everything) first.
 **Use only files made on or after 22 December 2026, 21:23.** Earlier placement files had two diodes and all four LEDs turned round.
 
 | Setting | First five | 100 or more |
 |---|---|---|
-| Files | `hw/out/tri/` | `hw/out/tri/panel/` |
+| Files | REV 0.2 DEV release | `hw/out/tri/panel/` (REV 0.1 printing) |
 | Board | 4 layers, 1.6 mm, 0.3 mm vias, **LeadFree HASL** (the default finish contains lead), "Remove Mark" | the same |
 | Color and assembly | green, Economic, top side | black, Standard, top side |
 | Panel | single pieces | "Panel by Customer", 2 × 5, rails "Added by Customer" |
