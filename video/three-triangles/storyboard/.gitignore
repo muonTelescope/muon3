@@ -1,0 +1,10 @@
+# lab photographs and personal photographs: not for the public repository without permission
+ph/
+# generated
+pj/
+pp/
+chr/
+__pycache__/
+*.svg
+sb.html
+groups.json

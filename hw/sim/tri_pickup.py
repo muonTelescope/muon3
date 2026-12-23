@@ -43,8 +43,10 @@ def cap(a):
     if shield == "fence":
         for k in hz(-.0, 3.25): F[k][box(55.3, 1., 55.65, 20.)] = 1
     if shield == "amplifier cans": [can(b) for b in AMP]
+    if shield == "PETG liner, conductive skin": F[z > 4.65] = 1           # hw/case/cover: grounded skin 4.75 mm above the board
     n = F.size; V = np.zeros(F.shape); V[F == 2] = 1; V[F == 3] = frac; free = F == 0; idx = -np.ones(F.shape, int); idx[free] = np.arange(free.sum()); N = free.sum()
-    er = np.where(z < 0, 4.2, 1.); gx = er * dz; gz = D * D / (dz[1:] / 2 / er[1:] + dz[:-1] / 2 / er[:-1]); gb = D * D / (dz[0] / 2 / er[0]); I, J, G, diag, rhs = [], [], [], np.zeros(F.shape), np.zeros(F.shape)
+    er = np.where(z < 0, 4.2, np.where((z > .25) & (z < 4.65) & (shield or "").startswith("PETG"), 2.9, 1.));      # PETG everywhere above the parts: an upper bound, the pockets hold air
+    gx = er * dz; gz = D * D / (dz[1:] / 2 / er[1:] + dz[:-1] / 2 / er[:-1]); gb = D * D / (dz[0] / 2 / er[0]); I, J, G, diag, rhs = [], [], [], np.zeros(F.shape), np.zeros(F.shape)
     for ax, g in ((2, gx[:, None, None]), (1, gx[:, None, None]), (0, gz[:, None, None])):
         lo = [slice(None)] * 3; hi = lo[:]; lo[ax] = slice(None, -1); hi[ax] = slice(1, None); lo, hi = tuple(lo), tuple(hi); W = np.broadcast_to(g, V[lo].shape)
         diag[lo] += W; diag[hi] += W; rhs[lo] += np.where(free[hi], 0, W * V[hi]); rhs[hi] += np.where(free[lo], 0, W * V[lo]); k = free[lo] & free[hi]; I.append(idx[lo][k]); J.append(idx[hi][k]); G.append(W[k])
@@ -70,8 +72,9 @@ def mutual(i, leak=1., h=.9, turns=40, gap=1.5):
         a, b = np.array(a), np.array(b)
         for k in range(40): e += A(a + (b - a) * (k + .5) / 40) @ (b - a) * 1e-3 / 40
     return abs(e)
-CASES = [("as built", .5, None), ("as built, upper bound", 1., None), ("grounded can over the converter", .5, "converter can"), ("metal fence at x = 55.5 mm", .5, "fence"), ("cans over the three amplifiers", .5, "amplifier cans"), ("copper and diode only", 0., None)]
+CASES = [("as built", .5, None), ("as built, upper bound", 1., None), ("grounded can over the converter", .5, "converter can"), ("metal fence at x = 55.5 mm", .5, "fence"), ("cans over the three amplifiers", .5, "amplifier cans"), ("copper and diode only", 0., None), ("PETG liner, no skin", .5, "PETG liner"), ("PETG liner and grounded conductive skin", .5, "PETG liner, conductive skin")]
 if __name__ == "__main__":
+    if "covers" in os.sys.argv: [print(cap(c)) for c in CASES[-2:]]; os.sys.exit()          # quick look at the close-fitting covers alone
     with ProcessPoolExecutor(6) as X: R = list(X.map(cap, CASES))
     M = [[mutual(i, l) for i in range(3)] for l in (1., .3, .1)]; json.dump(dict(cap=R, emf_per_volt=dict(zip(("open core, 100 % leakage", "resin-shielded, 30 %", "moulded, 10 %"), M))), open(H + "/../out/tri/sim/pickup.json", "w"), indent=1)
     for r in R: print(r)

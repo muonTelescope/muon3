@@ -1,0 +1,401 @@
+=== 0. Cold open ===
+
+REVS: This is a sports car. It has a very large engine, a very small boot, and it can do a hundred and sixty miles an hour.
+SPANNER: And this is three pieces of plastic from a physics experiment, a circuit board the size of a playing card, and a phone somebody's cousin was throwing away.
+REVS: Tonight, we race them.
+SPANNER: We don't race them. The detector doesn't move.
+REVS: Then I like my chances.
+SPANNER: We race the car against the thing it detects. Which started fifteen kilometres above your head, is moving at very nearly the speed of light, and has already gone through the bonnet.
+REVS: When?
+SPANNER: Just now. And now. And now.
+CHEF: Dinner is served. It's subatomic, it's free, it's been falling out of the sky since before there was a sky to speak of, and over the next hour we're going to catch it, count it, and use it to spy on the Sun. Who's hungry?
+
+=== 1. The studio kitchen ===
+
+CHEF: Hello, and welcome. On tonight's show: I make popcorn to explain a light sensor.
+REVS: I buy a Geiger counter from a man in a lay-by.
+SPANNER: And I read a datasheet.
+CHEF: Three of us, then. I'm the cook. I believe anything in the universe can be explained with something from a cupboard.
+REVS: I believe anything in the universe can be improved with more voltage.
+SPANNER: And I'm the reason the other two still have eyebrows.
+CHEF: Here's the job. There's a particle called the muon. Muons rain down on every square metre of this planet, day and night, and hardly anybody has noticed. We want to build a machine that counts them.
+REVS: A fast machine.
+SPANNER: A steady machine. And a cheap one. Because we don't want to build one. We want to build hundreds, give them to students, and scatter them across the map.
+CHEF: The machine is called muon three. It's designed for a network run from Georgia State University, and before we go any further, there's something you should know about it.
+SPANNER: At the time of writing, it's been designed, simulated and argued about. It has not been built. The first five circuit boards were sent to a factory for checking in December 2026.
+REVS: So tonight could go horribly wrong.
+CHEF: That's called an experiment. If we already knew the answer, it'd be a cookery show.
+SPANNER: You are a cookery show.
+CHEF: One house rule before we start. In this kitchen, nothing gets shelf space if it only does one job. No strawberry hullers. No banana slicers. No freeloaders. Everything you see tonight has to earn its keep at least twice.
+REVS: What are my two jobs?
+CHEF: Lifting things, and being wrong. You're very good at both.
+SPANNER: And there's a fourth member of the team. It never speaks. It never stops. It's never once taken a corner.
+REVS: Rumour has it that it has been to every party ever held, and stayed for a billionth of a second.
+CHEF: Rumour has it that it once walked through a bank vault, and set off nothing, because nobody had built the right alarm.
+SPANNER: All we know is, it's called The Muon.
+CHEF: I'd just put that wall up.
+
+=== 2. Ingredient one: the muon ===
+
+CHEF: Every good recipe starts with where the food comes from. So: where does a muon come from? Let's go shopping. In space.
+CHEF: Aisle one: exploding stars. When a big star dies, it goes off like a pressure cooker with the lid welded on. We think wrecks like that are where a lot of our cosmic rays get their speed. They're mostly protons, just the middles of hydrogen atoms, and they wander the galaxy for millions of years.
+CHEF: Then one of them has the terrible luck to meet the Earth. It hits the top of the air, going at nearly the speed of light, and smashes into some perfectly innocent nitrogen.
+CHEF: That's a shower. One particle in, a great spray of particles out. Most of the debris never reaches the ground. But some of it turns into muons, and muons are different.
+SPANNER: A muon is basically a heavy electron. Same charge, about two hundred times the mass. That's all it is.
+CHEF: When it was found, in the nineteen-thirties, nobody had predicted it, nobody needed it, and the physicist Isidor Rabi is supposed to have asked the best question in the history of science.
+CHEF: "Who ordered that?"
+REVS: I'd have sent it back.
+CHEF: You couldn't. It'd be through the floor.
+CHEF: Hold out your hand. Go on, at home as well. Roughly one muon goes through it every second. They're going through your hat, your head, your chair and your cat. By the time the credits roll, something like a hundred thousand will have gone through you.
+REVS: Is that bad?
+SPANNER: It's normal. It's part of the natural background everyone's ancestors lived in. You were built for it.
+REVS: Can I feel it?
+SPANNER: No.
+REVS: I felt one.
+SPANNER: That was lunch.
+REVS: Right. This is a fair fight. Fifteen kilometres, which is about how high up a typical muon is made. In this lane: me, at a steady hundred miles an hour. In that lane: a particle that weighs less than a bad mood.
+SPANNER: The muon has a handicap. It's dying.
+REVS: What?
+SPANNER: Muons fall apart. On average they live for two point two millionths of a second. Even at the speed of light, that's enough for about six hundred and sixty metres. It has fifteen thousand to do.
+REVS: So it can't finish. I've won. I've won a race against physics.
+SPANNER: Time: fifty microseconds. Fifty millionths of a second.
+REVS: Five minutes, thirty-six seconds. What did it get?
+SPANNER: It finished about five minutes, thirty-six seconds ago.
+REVS: But you said it dies after six hundred metres! That's cheating!
+CHEF: That's not cheating. That's Einstein. May I borrow your egg timer?
+CHEF: This one's on the ground, with us. And this one is riding on the muon. When something moves at nearly the speed of light, we see its clock run slow. For a typical muon down here, nearly forty times slow. So it still lives its tiny two-millionths of a second. But it's a very long two-millionths of a second.
+SPANNER: So every muon you catch on the ground is living proof that moving clocks run slow. It shouldn't be here. And it is.
+REVS: So I lost to something that was already dead.
+CHEF: And was late for its own funeral. Yes.
+CHEF: August, nineteen-twelve. The scientist Victor Hess has a question. There's a faint radiation everywhere, and everybody knows it comes from the ground. From rocks. So if you go up, away from the rocks, it should fade.
+REVS: Sensible.
+CHEF: So Hess gets into a balloon filled with hydrogen...
+REVS: Less sensible.
+CHEF: ...and goes up to more than five thousand metres, in the freezing thin air, with his instruments on his knees. And it doesn't fade. It gets stronger. About three times as strong as on the ground.
+SPANNER: It wasn't coming from below. It was coming from above.
+CHEF: And that won a Nobel Prize. The lesson? If you want to understand a flavour, go and stand nearer the stove.
+
+=== 3. The cheap detector challenge ===
+
+SPANNER: The producers have set us a challenge. It says: "You will each bring a machine that can detect a muon. You will then find out whose machine is lying."
+REVS: Oh, that's good. Me first.
+REVS: The Geiger counter. A classic. It's got a dial, it's got a handle, and it makes the noise.
+REVS: You can't argue with the noise. I got it from a man named Dennis, and I added a stripe.
+SPANNER: Does the stripe do anything?
+REVS: It does the noise faster.
+CHEF: I've brought a cloud chamber. It's a fish tank, some felt soaked in rubbing alcohol, and a slab of dry ice. Total number of moving parts: none.
+SPANNER: And before anybody copies this: dry ice is about minus seventy-eight degrees and burns bare skin, so thick gloves. It turns into carbon dioxide gas, so open a window and never seal it in anything. And the alcohol catches fire, so no flames. An adult runs this one.
+CHEF: Quite right. The alcohol falls as an invisible mist, and it gets so cold at the bottom that it's desperate to turn into droplets. All it needs is an excuse. And when a charged particle zips through, it leaves a trail of excuses.
+REVS: Oh.
+REVS: That's... all right, that's rather beautiful.
+CHEF: The short fat ones are usually alpha particles, from radon in the air. The thin curly ones are electrons. And a long, thin, perfectly straight one, that doesn't care about anything? That's very likely a muon.
+SPANNER: My turn.
+SPANNER: This is muon three. Three tiles, seven millimetres thick, stacked seventy-five millimetres apart. Behind them, a board that listens. In front, a phone that shows you what it heard.
+REVS: Where's the noise?
+SPANNER: There's no noise.
+REVS: Where's the handle?
+SPANNER: There's no handle.
+REVS: It's a bookshelf. You've brought a bookshelf.
+CHEF: Test one is simple. Switch on, wait one minute, report what you found.
+REVS: Clicks! Loads of clicks! Easy win.
+CHEF: I counted some lovely straight ones. Then I got distracted by a curly one that looked like my uncle.
+SPANNER: And I got a table.
+REVS: A table.
+SPANNER: With columns.
+CHEF: Test two. I've hidden something under one of these two bowls. It's radioactive, it's from my kitchen, and it is not a muon. Let's see who's fooled.
+REVS: A banana?
+CHEF: Bananas contain potassium. A tiny fraction of all potassium is naturally radioactive. In one banana, about fifteen atoms go off every second.
+REVS: Nothing. It's just the normal crackle.
+SPANNER: Because fifteen a second, most of it stuck inside a banana, is nothing. The famous radioactive banana is far too feeble for that counter.
+CHEF: So I brought its big brother.
+CHEF: Low-sodium salt. It's largely potassium chloride. You can buy it in a supermarket, you can put it on your chips, and a dish like this gives off thousands of little pops of radiation a second.
+REVS: Whoa. Ha! It loves it! Muons! Hundreds of muons!
+SPANNER: Not one of those is a muon.
+REVS: ...It's lying to me. Dennis lied to me.
+SPANNER: It isn't lying. It's honest, but it isn't very bright. A Geiger counter knows that something happened. It can't tell you what. Every click is the same click.
+CHEF: It's a dog that barks at burglars, postmen and leaves.
+SPANNER: What you want is a dog that only barks when the same burglar walks through three rooms, in a straight line, all at once.
+REVS: That's... that's the bookshelf, isn't it.
+SPANNER: That's the bookshelf.
+CHEF: So how do you teach three bits of plastic to spot a burglar? Aprons on. This is the recipe.
+
+=== 4. Step one: catch the light ===
+
+CHEF: First course: glowing plastic. And we begin with a gin and tonic, hold the gin.
+CHEF: That's quinine, the bitter stuff in tonic. It takes in light you can't see, and gives back light you can. Our tile does a similar trick, except you don't need a torch. You hit it with a particle.
+SPANNER: It's called a scintillator. When a muon goes through, it leaves behind a little energy, and the plastic hands that back as a flash of blue. In our simulation, about thirteen thousand photons.
+REVS: Thirteen thousand! That must be blinding!
+SPANNER: You couldn't see it if you were sitting inside it.
+CHEF: And there's the problem. The flash goes off in all directions, it's gone in billionths of a second, and our sensor is over there in the corner, and it's three millimetres wide. How do you get light from everywhere to one tiny spot?
+REVS: Mirrors. Lasers. A bigger sensor. Forty sensors.
+CHEF: A noodle.
+CHEF: One optical fibre, one millimetre thick, laid in a loop. Blue light goes in through the side. The fibre swallows it, and burps it back out as green.
+REVS: Charming.
+CHEF: And the green light is inside the noodle now. A lot of it can't get out again, so it runs along to the end, like water down a hose. Both ends arrive at the sensor.
+SPANNER: Now, the bad news. Of the thirteen thousand photons we started with, the sensor sees about thirty-five.
+REVS: Thirty-five thousand?
+SPANNER: Thirty-five.
+REVS: That's appalling. If my car lost that much between the tank and the wheels, I'd be pedalling.
+CHEF: It'd be appalling, if we were trying to light a room. But we're only asking a yes-or-no question. "Did somebody just walk through here?" And for that, thirty-five is plenty. You don't need the whole cow to know there's been a cow.
+SPANNER: So where do you get tiles like that? You could buy them. That's where a cheap project normally stops being cheap.
+CHEF: Or you could do what any good cook does, and ask what's happening to the leftovers.
+SPANNER: At Brookhaven National Laboratory in New York, there's an experiment called ess-phoenix. It took head-on collisions of atoms, at almost the speed of light, to study the stuff the universe was made of just after it began.
+REVS: So a crash test facility.
+SPANNER: The most expensive crash test facility you'll ever see. And in February 2026, that collider made its last collision.
+CHEF: Wrapped around the middle of the experiment is a barrel for catching debris, and that barrel is packed with scintillating tiles. Each with its own fibre. Each with its own light sensor.
+REVS: How many?
+SPANNER: Six thousand, one hundred and forty-four.
+SPANNER: Three tiles to a station. If all of them could be reused, that's enough for about two thousand stations. Two thousand and forty, if every station gets three of the same shape.
+CHEF: Now that's stock. That's what you make from the bones. The most sophisticated leftovers on Earth.
+SPANNER: With an "if". We don't yet know how many will really be available, or how much the beam has aged the sensors. Two of them are on the bench. Six thousand is a hope.
+REVS: They're all different shapes, though. These two don't match.
+SPANNER: Twelve shapes, five hundred and twelve of each. They had to fit round a barrel, so they lean over at different angles. But every one of them has two parallel edges, a hundred and ninety-one millimetres apart.
+CHEF: So if your frame holds those two edges, one frame fits all twelve. Remember that. It'll save our bacon later.
+
+=== 5. Step two: popcorn ===
+
+CHEF: Thirty-five photons. Little specks of light, one at a time. How do you count something that small? With this.
+CHEF: Did you see that? One kernel. One pop. And here's the important bit: it doesn't matter how gently I drop it in. If it pops, it pops all the way. You never get half a popcorn.
+SPANNER: Our light sensor's called an SIPM. That's a silicon photomultiplier. It's three millimetres square, and it's covered in about forty thousand microscopic cells, and every one of them is a kernel of corn on a very hot stove.
+CHEF: One photon lands on one cell, and: pop. A tiny avalanche of electricity, always about the same size. Two photons, two cells, two pops. So to count light, you don't measure anything delicate at all. You just...
+CHEF: ...listen to how loud the pan is!
+REVS: What's the heat? In the metaphor. What's the stove?
+SPANNER: Voltage.
+REVS: ...How much voltage?
+SPANNER: Around seventy volts for these. Our supply can go up to eighty-four.
+REVS: And if I turn it up to two hundred?
+REVS: So I did some engineering. If heat makes corn pop, more heat makes it pop better. Watch.
+REVS: It was going so well.
+CHEF: And that is precisely what happens. Too cold, and photons land and nothing pops. Too hot, and cells start popping on their own, with no light at all. We call those dark counts. It's a pan that pops because it's thinking about corn.
+SPANNER: So there's a sweet spot. And it's a narrow one. And it moves.
+REVS: Moves?
+SPANNER: With temperature. If the room warms by one degree, each sensor wants about sixty thousandths of a volt more. It doesn't sound like much. But if you ignore it, your detector slowly turns into a very expensive thermometer.
+CHEF: Anybody who's tempered chocolate knows this feeling. You don't set the heat once. You stand there with a thermometer, and you follow it.
+SPANNER: So every tile gets its own thermometer, and the firmware nudges the voltage to match. That's the recipe that stirs itself.
+REVS: And what if the software crashes, and leaves the gas on?
+SPANNER: That's... a really good question.
+REVS: I have a lot of experience of leaving the gas on.
+SPANNER: There's a separate little circuit, with no software in it at all. If the voltage reaches about ninety-one, it shuts the supply off. It doesn't ask. It doesn't care what the computer thinks. It's the sprinkler system.
+CHEF: And how do we know it works?
+SPANNER: We've simulated it, over and over. The worst case we found was ninety-five volts, for parts rated at a hundred. On a real board, it's one of the first things we'll test.
+CHEF: A word about safety while we're here. Eighty-four volts is enough to give you a nasty surprise, and on this machine it sits on the outside of the little tile connectors. So when it's powered, the lid stays on. Unplug it first. No fingers in the pan.
+CHEF: One problem left. Even at the right heat, a few kernels go off by themselves. One pop here, two there. How do we ignore them?
+SPANNER: Name?
+SPANNER: One. Not tonight.
+SPANNER: Two. On your way.
+SPANNER: Thirty-five? Good evening, sir. Straight through.
+CHEF: That's called a threshold. In our machine it's set at ten. Fewer than ten pops, we never hear about it. A muon turns up with about thirty-five, so it strolls in.
+REVS: What if somebody bribes the bouncer?
+SPANNER: Funny you should say that. We found exactly that fault.
+CHEF: Oh, tell them. This one's lovely.
+SPANNER: An old, tired sensor leaks a small, steady current. All the time. In our first design, that leak pushed the signal upwards, until it was sitting above the threshold. Permanently.
+CHEF: So the door's stuck open.
+SPANNER: The door's stuck open, and the counter only counts the door opening. So the machine looks perfectly healthy. Lights on. No errors. And it never counts another muon.
+REVS: That's the most frightening thing you've said all night.
+SPANNER: We found it in a simulation, before a single board was made. The fix is two parts per channel, a capacitor and a resistor. Together they ignore anything steady, and only pass on a sudden change.
+CHEF: Like your nose. Walk into a kitchen, and the garlic hits you. Ten minutes later, you can't smell it. But you'd notice the toast burning in a heartbeat. That's a capacitor. It gets bored.
+
+=== 6. Road test: the board ===
+
+REVS: Look at that. Seventy-nine millimetres long. Forty-six wide. Four layers of copper. A hundred and ninety components, all on one side, because putting parts on two sides costs more, and we're not animals.
+REVS: Under the bonnet: a dual-core processor called the RP twenty-forty. It costs less than a cup of coffee. A lot less. About eighty-five cents.
+SPANNER: Here's the thing I like, though. There's no Wi-Fi. There's no Bluetooth.
+REVS: On purpose?
+SPANNER: On purpose. We're listening for signals of a few thousandths of a volt. Earlier projects had a radio right next to that, shouting. It caused trouble. So we threw the radio out.
+CHEF: You don't put the blender next to the baby monitor.
+REVS: So how much is it? Because I've got a watch that cost more than my first three cars, and it does nothing but tell me I'm late.
+SPANNER: We asked a factory for a real quote. In December 2026, five fully assembled boards came to a hundred and sixty-five dollars. That's thirty-three dollars each.
+REVS: And if I buy a hundred?
+SPANNER: About twelve.
+REVS: Twelve dollars? I've had sandwiches that cost more than that!
+CHEF: I've made you sandwiches that cost more than that. But notice what's happening there. Same board. Same parts. Why's it so much dearer to make five?
+CHEF: Because you have to preheat the oven. Setting up the machine costs what it costs, whether you bake one biscuit or a hundred. For five boards, more than half the bill is the oven.
+SPANNER: That's before shipping and tax. And that's only the board. It doesn't include the frame, the cables, the phone, or the tiles.
+REVS: Read out the small print, why don't you.
+SPANNER: I just did.
+SPANNER: Look at the top edge. Three tiles, so three amplifiers. And they aren't just similar. We drew one, and stamped it out three times. Every track, every part, in exactly the same place.
+CHEF: Biscuit cutter.
+SPANNER: Exactly. Because if one channel's a bit different, then one tile looks a bit different, and you spend six months thinking you've discovered something.
+REVS: Has anyone ever done that?
+SPANNER: Everyone has done that.
+CHEF: Now, most programmes would show you the finished dish and pretend it came out like that the first time. It didn't. So welcome to the Hall of Shame.
+REVS: My favourite room.
+SPANNER: Exhibit A. We had the amplifier sitting at two and a half volts. The amplifier wasn't designed to work there. It might have been fine. It might not. We'd have found out one station at a time.
+SPANNER: Exhibit B. A diode rated for seventy-five volts, in a circuit that gives it eighty-five.
+REVS: That's called confidence.
+SPANNER: That's called smoke. The new one's rated for two hundred and fifty.
+SPANNER: And Exhibit C. This is the one that keeps me up at night. A diode's an arrow. Electricity goes one way through it. And our design software and the factory's library number the two ends the opposite way round.
+CHEF: One says the pointy end is pin one. The other says it's the blunt end.
+SPANNER: Nobody is wrong. Both are perfectly sensible. And if we hadn't looked at the factory's preview picture, we'd have had six parts fitted backwards. On every single board.
+REVS: What would've happened?
+SPANNER: No high voltage. No lights. Five beautiful coasters.
+CHEF: And the moral?
+SPANNER: The drawing said it was right. The checks said it was right. It was still wrong. So always go and look at the actual food before you serve it.
+
+=== 7. Step three: the club sandwich ===
+
+CHEF: We've got a tile that glows, a noodle that carries, corn that pops, and a bouncer on the door. We have one working tile. And it's still a liar.
+REVS: After all that?
+CHEF: After all that. One tile alone gets hits from everything. The salt. The walls. The odd burst of noise. It's cleverer than Dennis's box, but it still can't tell a muon from a bit of brick having a bad day. So here's the trick. It's the oldest trick in particle physics, and it's a sandwich.
+CHEF: A muon goes through the lot. Top, middle, bottom. Straight as a cocktail stick, and as good as instantly.
+SPANNER: Top tile to bottom tile, it takes about half a billionth of a second.
+CHEF: But a bit of grit, a bit of background radiation, usually gets stuck in one slice.
+CHEF: So you don't ask, "Did a tile go off?" You ask, "Did two of them, or all three, go off together?"
+SPANNER: It's called a coincidence. And "together" has to mean something, so we picked a number: about a hundred and twenty billionths of a second.
+REVS: You said the muon takes half a billionth. Why are we waiting around for a hundred and twenty?
+SPANNER: Because the muon's punctual, and the electronics aren't. A small pulse takes longer to climb up to the threshold than a big one. In the simulation, that can be a hundred billionths of a second late. So we hold the door.
+CHEF: But not for too long. Hold it for an hour, and everybody arrives together.
+CHEF: Let's play it. Three tiles, three bells. If you're hit, ring.
+CHEF: One bell. Noise. The referee notes it down and moves on.
+CHEF: Two bells, but not together. Two separate accidents.
+CHEF: That's a muon.
+REVS: It went through my lunch.
+SPANNER: Now, the referee matters. In most small computers, the referee is also doing the washing up. The processor's saving files, talking to a phone, reading a thermometer. And while it's got its hands in the sink, somebody rings a bell, and it misses it.
+CHEF: So you hire a referee who does nothing else.
+SPANNER: This chip has little hardware engines next to the processor. They do one simple thing, forever, at a hundred and twenty-five million steps a second. They watch the bells. Even if the main program's busy, they don't blink.
+REVS: Hang on. One job? That's a freeloader! You said nothing's allowed only one job!
+CHEF: ...It sorts them as well. One tile, two tiles, or three. Seven different patterns.
+REVS: Seven jobs. I withdraw the complaint.
+CHEF: So, back to the liar's test. The salt that made a fool of Dennis's box. Here's what we expect. The single-tile counts may go up. But the triples, all three at once, should hardly move.
+SPANNER: This is a real test, and we've put the prediction on the record. Go.
+CHEF: Look at that. The singles have moved. And the triples...
+SPANNER: Don't care. They don't care at all.
+REVS: The bookshelf isn't fooled. I hate to say it. I like the bookshelf.
+CHEF (B): Well. That isn't what we said would happen.
+SPANNER (B): No. It's much more interesting. Leave everything switched on, nobody touch it, and somebody fetch me a pencil.
+REVS (B): This is the bit they normally cut out of the programme.
+
+=== 8. The news ===
+
+REVS: And now, the news. And it's bad news for owners of the iPhone. It fits our stand. It charges beautifully. It looks gorgeous. And the data coming out of it is: nothing.
+SPANNER: Apple requires companies to join its accessory programme before an iPhone will talk to their hardware over the cable. An Android phone is far more relaxed. You plug it in, it asks permission, you tap "allow".
+REVS: So an old Android phone, with a scratched screen, does a better job than a new iPhone.
+CHEF: And look at the jobs. It's the screen. It's the internet connection. And it's the clock. Three jobs! And that phone was in a drawer. That's the least freeloading object in this kitchen.
+SPANNER: For the record, at the time of writing, the Android app hasn't been written yet. For now, you plug in a laptop.
+REVS: There goes Spanner again, with the small print.
+CHEF: In other news: the cable. You'd think a USB cable was a USB cable.
+SPANNER: You would. But some of them have a tiny chip in the plug. And to our board, that chip can look like a phone. So it switches on the power, and pours five volts into nothing at all.
+REVS: So it's a cable disguised as a phone.
+CHEF: The cable you want is the cheap, plain one. For once in your life, buy the boring cable.
+SPANNER: And finally: what happens if you plug the charger into the wrong socket? We went through the circuit, and the answer is...
+SPANNER: Nothing. It just stays off.
+REVS: That's the worst news item I've ever heard.
+CHEF: That's the best engineering you've ever heard. Someone, somewhere, was very careful, so that nothing at all would happen.
+
+=== 9. Spying on the Sun ===
+
+CHEF: So we can count muons. Lovely. Why? Because of that. The Sun. It looks calm from here. It is not calm. It's a boiling ball of magnetism, and every so often it coughs.
+CHEF: A billion-ton cloud of hot gas, wrapped up in magnetic field, thrown right across the solar system. And sometimes, it's thrown at us.
+SPANNER: That's a solar storm. It can upset satellites, radio and power grids. It matters to people who fly over the poles, and to anybody living on a space station.
+REVS: So when the storm arrives, our counter goes mad. Tick-tick-tick-tick! Alarms! Lights!
+CHEF: That's what anyone would think.
+CHEF: It goes down.
+REVS: ...Down?
+CHEF: The peas are cosmic rays, from far away in the galaxy. It's always raining peas. Now, along comes the Sun's great magnetic cloud. Open the umbrella.
+CHEF: Charged particles don't like crossing magnetic fields. The cloud sweeps some of them aside. Fewer cosmic rays reach us, so fewer showers, so fewer muons.
+SPANNER: It's called a Forbush decrease. It's named after the American physicist Scott Forbush, who studied it in the nineteen-thirties. The drop takes a few hours. The recovery takes days.
+REVS: So we don't hear the storm. We hear the rain stop.
+CHEF: That's the best line in the show, and I'm furious it isn't mine.
+SPANNER: There's a catch. The drop is small. For muons at ground level, a few percent. Often less.
+CHEF: So can one station see it? Let's ask a biscuit. This recipe says each biscuit gets nine chips. Count them.
+REVS: Eleven. Seven. Nine. Six? Who made these?
+CHEF: Nobody did anything wrong. When things land at random, the count wobbles. And the wobble is about the square root of the number. Nine chips, wobble of three. That's a third. Hopeless.
+SPANNER: But count a hundred, and the wobble's ten. That's ten percent. Count ten thousand, and it's a hundred. That's one percent.
+CHEF: The more you count, the less it wobbles. You don't need a better biscuit. You need more biscuits.
+REVS: I've been saying that for years.
+SPANNER: Our smallest station should count about nine and a half thousand muons an hour, going through at least one pair of neighbouring tiles. So its wobble is about one percent, every hour. To see a storm of two or three percent, one station has to average over many hours.
+CHEF: That's one station. It's a drunk describing a hill. And this is a hundred of them, averaged together.
+REVS: Oh, now I see it. There's the drop. There's the climb back.
+SPANNER: Ten times less wobble. That's the reason it has to be cheap. One perfect detector is a lovely thing. But a hundred decent ones, all over the place, all telling the same story? That's evidence.
+CHEF: One more villain. The weather. The ordinary kind. Muons have to come down through the air, and the air is a soup. Some days, it's a thin broth. High pressure, and it's a thick pea soup.
+SPANNER: Thicker air, fewer muons. The pressure goes up by one hectopascal, and the muon rate falls by one or two tenths of a percent. Between a sunny week and a stormy one, the pressure can swing by thirty.
+REVS: So that's... three percent. Six percent! That's bigger than the thing we're looking for!
+SPANNER: Yes.
+REVS: So a rainy Tuesday can look like a solar storm!
+CHEF: Welcome to science. Half the work is finding the thing. The other half is making sure it isn't Tuesday.
+SPANNER: So the board carries a pressure sensor, and we correct for it. It also has sensors for temperature, humidity, tilt and light.
+REVS: Tilt? In case someone steals it?
+SPANNER: In case someone dusts it. If you knock it sideways, it's looking at a different piece of sky.
+CHEF: And the light sensor?
+SPANNER: If it sees light, the case is open.
+CHEF: It's the little man who checks whether the fridge light goes off.
+
+=== 10. The build race ===
+
+CHEF: Assembly! Two kits, two builders, one clock. Spanner has the instructions. Revs has a power drill, and has just eaten a whole bag of sugar.
+SPANNER: It's ordinary aluminium extrusion. Two-by-two centimetres, with a slot down every side. It's what people build 3D printers out of. Nineteen printed parts, and thirty-three screws, which are all the same size.
+REVS: One key does the whole frame! Finally, a machine that respects me.
+CHEF: Three, two, one: cook!
+CHEF: Notice the clips. They slide. Remember those two parallel edges, a hundred and ninety-one millimetres apart? That's all this frame ever touches. Swap in a different shape of tile, slide the posts along, and tighten up. One frame, twelve shapes.
+SPANNER: Seventy-five millimetres between tiles. If you put them closer, you count more muons, but they come in from wider angles. Further apart, you get a narrower view and fewer counts. It's a compromise.
+REVS: Finished!
+REVS: It's got character.
+CHEF: It's got a tilt sensor. And it's crying.
+SPANNER: Finished.
+CHEF: Now, a confession, because it's that sort of show. When we first drew this frame, we drew it for tiles we'd only seen in papers. Then two real ones turned up.
+SPANNER: The cable was shorter than we'd drawn. The bump for the sensor was closer to the corner. And the wire came out exactly where we'd put a clip.
+REVS: So the drawing was wrong.
+SPANNER: The drawing was fine. Reality was different.
+CHEF: Measure the pan before you bake the cake. If you're watching this with a finished frame behind us, that's because somebody went back with a pair of calipers and did it again.
+SPANNER: This is the part where people get excited and break things. So we go slowly. Board on its own first. No tiles. And a power supply that's been told to give up if anything looks greedy.
+REVS: Can I press the button?
+SPANNER: You can press the button.
+REVS: It's alive.
+SPANNER: It's drawing the right amount of current. That's the most romantic thing I've ever seen.
+CHEF: Next, a fake muon. The board can poke itself, with a tiny pulse on every channel, just to check that it can hear. It's the taste before you serve.
+SPANNER: One. Two. Three.
+REVS (B): ...Is it meant to do that?
+SPANNER (B): It isn't meant to do that. Power off. Nobody touch anything. This is why there are five of them.
+CHEF (B): We'll be right back, after several cups of tea.
+CHEF: Last job before we can trust it. Calibration. We told the bouncer to stop anything under ten pops. But how does the bouncer know how big one pop is?
+SPANNER: You put the machine in the dark, where there's nothing to see except its own little accidental pops. Then you raise the bar slowly, and count. And the count doesn't slide down smoothly. It falls in steps.
+CHEF: Because you can't have half a popcorn!
+SPANNER: Because you can't have half a popcorn. Step, one pop. Step, two pops. The width of the step is the size of one photon's worth of signal. The machine works out its own ruler.
+REVS: It learns what "one" is by sitting in the dark, listening to nothing.
+CHEF: You're having an alarmingly good evening.
+
+=== 11. The final test ===
+
+REVS: It's time for the big one. Every machine that comes in here does one lap of the test. How long does it take to count one thousand muons? And we've already got some times on the board. From the simulator.
+SPANNER: Tile shape twelve, the biggest. Three minutes, thirty-one seconds.
+SPANNER: Tile shape one, the smallest. Six minutes, twenty seconds.
+REVS: And the human hand?
+CHEF: At about one a second, a bit under seventeen minutes. And your hand can't count.
+REVS: It can if I tap my foot.
+SPANNER: Those times are for a muon crossing at least two neighbouring tiles. And they're simulated, so they could be off by fifteen percent either way. Now for a real one.
+CHEF: Real tiles. A real board. A real roof, with real sky on top of it. On your marks.
+SPANNER: One thousand. Stop the clock.
+REVS: And the time is...
+CHEF: Every one of those was a visitor. It was made in the sky this evening. It outlived itself by a factor of about forty, fell through the roof, and went through three bits of plastic that used to be part of a particle physics experiment. And we said hello.
+REVS: I'd like to say something. When we started this evening, I called it a bookshelf.
+SPANNER: You did.
+REVS: It's the finest bookshelf I have ever driven.
+SPANNER (B): We're not going to get to a thousand tonight.
+REVS (B): What's our score?
+CHEF (B): Our score is: one good question. Which is exactly how Victor Hess started. The time goes on the board when it's earned.
+CHEF: The scores, then. Revs's Geiger counter.
+REVS: Loud. Handsome. Fooled by a condiment.
+CHEF: My cloud chamber.
+SPANNER: The most beautiful thing on the show. You can see them. But somebody has to sit and watch it, and it needs a fresh slab of dry ice every time the last one's gone.
+CHEF: And muon three?
+REVS: No noise, no handle, no glamour at all. You leave it in a corner, and it just quietly gets on with it. Every minute of every day, with about twelve weeks of memory on board, even if the internet goes down.
+CHEF: And tomorrow night, when we've all gone home?
+SPANNER: Still counting.
+REVS (B): Disqualified. Didn't finish.
+SPANNER (B): Didn't finish yet.
+CHEF (B): Then tonight the fish tank wins. And tomorrow night, when we've all gone home?
+SPANNER (B): I'll still be here. With a pencil.
+
+=== 12. Last orders ===
+
+REVS: So what happens to it now?
+SPANNER: If it works, we make more. Students build them. They go in schools, labs, somebody's window sill. Each one sends in a number a minute, and the plan is that anybody will be able to use the data. For space weather, for radiation research, for things we haven't thought of.
+CHEF: That's my favourite part. Hess went up in a balloon to answer one question, and a hundred years later, we're using the answer to listen to the Sun. You never know what the leftovers are for.
+REVS: And if it doesn't work?
+SPANNER: Everything's public. The drawings, the code, the mistakes. Especially the mistakes. Somebody will spot what we missed.
+CHEF: So here's the recipe, one more time. Take three slices of glowing plastic, second-hand. Add a noodle. Add popcorn. Bring gently to seventy volts, stirring constantly. Put a bouncer on the door. Stack in a sandwich. Serve with an old phone, to as many people as you possibly can.
+REVS: Serves two thousand.
+REVS: Felt one.
+SPANNER: No, you didn't.
+REVS: ...No. But it was there.
+CHEF: Good night.

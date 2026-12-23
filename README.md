@@ -345,6 +345,43 @@ the tile's corners, and the clips slide along the posts to any spacing.
   was checked on shapes 01, 04, 07 and 12 with the previous case. Stiffness has not been simulated.
 - **The phone** sits on the front left post, far from the amplifiers. The holder takes phones up to 76 mm wide and 12 mm deep.
 
+### Close-fitting cover for the board alone
+
+![The board under its cover](hw/docs/tri/cover_closed.jpg)
+
+A smaller alternative to the case: one PETG print that follows every part, holds the tile plugs down and covers the high voltage on the top. The back of the board is flat and stays open.
+82 × 51 mm, 6.6 mm high plus 2.4 mm of nuts that act as feet. **Not printed or tested yet,** and it has no mount for the frame.
+
+> **Tape over the back.** Four test pads there (TP9, TP12, TP14, TP16) carry up to 84 V. Cover them with polyimide (Kapton) tape before powering the board without a case,
+> and never lay it on metal.
+
+| The shaped inside | The BOOT button |
+|---|---|
+| ![Inside of the cover next to the board](hw/docs/tri/cover_open.jpg) | ![A tongue cut into the roof](hw/docs/tri/cover_button.jpg) |
+
+| Cut through a tile connector | Taken apart |
+|---|---|
+| ![The roof holds the plug down](hw/docs/tri/cover_cut.jpg) | ![Screws, cover, board and nuts](hw/docs/tri/cover_exploded.jpg) |
+
+- **Tile plugs:** the roof is 0.1 mm above the tallest allowed plug, so a plug cannot lift off. Each cable snaps into a slot at the edge.
+- **High voltage:** at least 1.15 mm of PETG over every live part on the top. Never print it in conductive filament: it would touch the tile connectors, whose shells are live.
+- **BOOT button:** a 13 × 6 × 1 mm tongue in the roof that bends down onto the switch. It needs about 0.7 N on top of the switch's own force and bends by about 0.4 %, well within what PETG
+  takes.
+- **Shielding:** none, and none is needed. PETG roughly doubles the converter's tiny stray coupling into tile 2, from 0.15 to at most 0.32 fF. A grounded conductive layer outside it would
+  cut that to 0.01 fF.
+- **Openings:** both USB ports, the tile thermistor plug and two 1.4 mm air holes for the pressure and humidity sensors. The I2C port has a thin wall to cut out if you use it. The status
+  lights shine through the roof. Take the cover off to use the debug port.
+
+**Print and assemble.** Print it upside down, without supports, with solid infill. Plug in the tile cables pointing straight out over the edge, lower the cover, press each cable into its slot
+and fit four M3 × 8 button-head screws with M3 nuts under the board. The slots are for 1.13 mm cable; `python3 hw/case/cover/cover.py CABLE=1.32` makes them for thicker cable.
+
+**Solder-on nuts, for a later revision.** JLCPCB can place 3 mm high M3 nuts (SMTSO3030MTJ, $0.055 each) on the top side. Four add about $0.25 per board at 100, or $0.55 at 5. The board needs
+4.2 mm holes with a 6 mm pad instead of today's plain 3.2 mm holes. Some similar nuts force the dearer Standard assembly, so check the part before ordering.
+
+The model is [hw/case/cover/cover.py](hw/case/cover/cover.py), and [check.py](hw/case/cover/check.py) tests the fit and the voltage gaps.
+
+### Frame model
+
 The model is [hw/case/tri/model.py](hw/case/tri/model.py). `TILE=1..12` picks the shape, `PITCH=75` the spacing and `PHONE=pixel4`, `iphone16` or `none` the phone.
 
 ---
@@ -556,7 +593,7 @@ overvoltage protection.
 ### Assemble and calibrate
 
 1. **Print the parts** from `hw/out/tri/case/` and press the four inserts into the case base with a soldering iron.
-2. **Check the board alone, with no tile attached.** Use a current-limited supply. Load the firmware, look for 3.3 V on both supplies and a 1.5 V baseline, then run
+2. **Check the board alone, with no tile attached.** For the first boards, follow the full [bring-up procedure](hw/docs/bringup.md). In short: use a current-limited supply. Load the firmware, look for 3.3 V on both supplies and a 1.5 V baseline, then run
    `muon3.py pulse`: every channel should see the test pulses.
 3. **Check the bias.** Enter example voltages, switch the bias on, compare it with a meter and store the reading with `muon3.py set hv_measured`. Switch it off again.
 4. **Check each tile, unpowered.** Measure between the center and the outside of its U.FL plug. Near zero means a short.
@@ -584,6 +621,7 @@ python3 kicad/diagram.py           # all diagrams, the copper layers and the sch
 bun run tri:sim                    # electrical and heat simulations and their plots → out/tri/sim/, docs/tri/
 bun run tri:sim:extra              # SimSiPM sensor model, converter pickup, and the sensor, bias and storm plots
 bun run tri:case                   # SolidCraft frame → out/tri/case/ (STEP, STL)
+bun run tri:cover                  # close-fitting cover → out/tri/cover/ (STEP, STL)
 bun run tri:cost                   # cost estimate
 python3 tools/tile_inventory.py    # tile shapes, rates and station count
 ```
@@ -601,6 +639,9 @@ You need [Bun](https://bun.sh), KiCad 10, Freerouting 2.6 (see [route.sh](hw/kic
 | Muon rates and tracks | Geant4 | `sim/geant4/stack3.cc`, `sim/geant4/scripts/run_stack3.py` |
 | Light in one tile | Geant4 | `sim/geant4/hcal_tile.cc` |
 | Pulses, thresholds, bias | ngspice 46; version 41 for the bias part, which 46 runs far too slowly (`NGSPICE_BIAS`) | `hw/sim/tri_afe.py` |
+| Test pulse on a scope | ngspice | `hw/sim/tri_inject.py` |
+| Front-end chip concept | ngspice 46, GF180MCU models | `hw/sim/asic_sampling.py`, `asic_channel.py`, `asic_figure.py` |
+| Chip with a built-in light sensor | Python photon model | `hw/sim/sensor_chip.py`, `volume_cost.py` |
 | Converter switching edges | ngspice with published part models | `hw/sim/tri_switch.py` |
 | Coincidences | clock-by-clock model of the PIO program | `hw/sim/tri_pio.py`, `hw/firmware/coinc.pio` |
 | Bias ripple, limit, trims, faults | Python, step by step; ngspice for the trim | `hw/sim/tri_bias.py`, `tri_limit.py`, `tri_trim.py`, `tri_fuse.py`, `tri_bias_compare.py` |
@@ -611,6 +652,7 @@ You need [Bun](https://bun.sh), KiCad 10, Freerouting 2.6 (see [route.sh](hw/kic
 | Board heat | 2-D solver, KiTherm | `hw/sim/tri_thermal2d.py`, `hw/sim/tri_thermal.py` |
 | Airflow | OpenFOAM | `hw/sim/tri_airflow.py` |
 | Renders of the station | Blender | `hw/case/tri/render.py`, with the board from `hw/case/tri/relief.sh` |
+| Renders of the close-fitting cover | Blender | `hw/case/cover/render.py` |
 | Renders of the simulations | Blender | `hw/case/tri/sim_tracks.py`, `hw/case/tri/sim_fields.py`, `hw/case/tri/render_sims.py` |
 | Plots and colour bars | matplotlib | `hw/sim/tri_figures.py` |
 | Firmware in an emulator | rp2040js | `hw/firmware/test/emulate.sh` |
@@ -678,6 +720,15 @@ against neutron monitors.
 | The board's light sensor sits inside the case | it can't see a leak in a tile's wrapping, so do the lights-on test |
 | Stock and prices change | requote before ordering |
 
+### New tiles without fiber
+
+[A study for 100,000 moulded tiles](hw/docs/tile.md) looks at a small tile read directly by its sensor, for new stations and for CubeSats. [Ten million telescopes](hw/docs/ten-million.md) works out the cost if everything were automated.
+
+### A chip of our own?
+
+[Chip concepts](hw/docs/asic.md) compares a small 8-channel readout chip, a chip with the light sensor built in, and a full version that records waveforms, with costs and first simulations, and works out what changes at 100,000 moulded tiles. A chip would improve the data, not the price,
+and nothing on the present board depends on it.
+
 ---
 
 ## 11. Earlier designs and repository map
@@ -710,7 +761,8 @@ To look at one, run for example `git switch --detach archive/rev-e-modular`.
 | `hw/archive/tscircuit/` | the same board in tscircuit, as a finished [comparison](hw/archive/tscircuit/README.md). Not for ordering |
 | `hw/firmware/` | the RP2040 firmware, its tests, a [guide](hw/firmware/README.md) and `muon3.py` for computers |
 | `hw/src/` | circuits of the earlier boards. Their TypeScript router was removed; commit `856340f` can still build them |
-| `hw/case/tri/` | the frame and case, and all render scripts |
+| `hw/case/tri/` | the frame and case, and their render scripts |
+| `hw/case/cover/` | close-fitting cover for the board alone: part heights, model, checks and renders |
 | `hw/sim/` | electronics, heat, airflow and radio simulations; `tri_*` belong to this design |
 | `hw/docs/` | images used in the documentation |
 | `hw/parts/` | one folder per part: footprint and data. Datasheets and 3D models are downloaded on demand |

@@ -1,4 +1,4 @@
-"""Labelled board map and block diagram, drawn over KiCad's own render of the routed board.   python3 diagram.py   -> ../docs/tri/{board_map,board_blocks,firmware,wiring,channel,network,tile_shapes,layers}.png and schematic.pdf
+"""Labelled board map and block diagram, drawn over KiCad's own render of the routed board.   python3 diagram.py   -> ../docs/tri/{board_map,board_blocks,firmware,wiring,channel,network,probes,tile_shapes,layers,asic_blocks,sensor_chip_blocks,tile_section}.png and schematic.pdf
 Needs kicad-cli, magick and rsvg-convert."""
 import base64, html, os, subprocess, tempfile
 import circuit as C
@@ -118,6 +118,63 @@ def tiles():
         q = P["fiber_path_xy"]; k = [q[i-1][0] * q[i][1] - q[i][0] * q[i-1][1] for i in range(len(q))]; cx, cy = (sum((q[i-1][j] + q[i][j]) * k[i] for i in range(len(q))) / 3 / sum(k) for j in (0, 1)); cx, cy = x + (cx - X0) * s, y + (Y1 - cy) * s; b += text(cx, cy - 7, f"{t:02d}", 34, w=700, a="middle") + text(cx, cy + 18, f"{abs(sum(h[i][0]*h[i-1][1]-h[i-1][0]*h[i][1] for i in range(4)))/200:.0f} cm²", 20, MUT, a="middle") + text(x + (h[0][0] + h[1][0] - 2 * X0) / 2 * s, y + 191 * s + 28, f"{h[1][0]-h[0][0]:.0f} mm", 19, MUT, a="middle") + text(x + (h[2][0] + h[3][0] - 2 * X0) / 2 * s, y - 10, f"{h[2][0]-h[3][0]:.0f} mm", 19, MUT, a="middle"); x += w + 34
     y += 191 * s + 78; b += text(50, y, "The loops follow the published sPHENIX design, not GSU's drawings, so real grooves may differ. On the two test tiles the sensor sits nearer a corner than shown here.", 21, MUT)
     out("tile_shapes", 1800, int(y + 34), b)
+def probes():
+    """Where to put scope, logic analyzer and meter during bring-up -> ../docs/tri/probes.png, used by ../docs/bringup.md"""
+    import json; pads = {(p["ref"], str(p["num"])): (p["x"], p["y"]) for p in json.load(open(H + "/../out/tri/board.json"))["pads"]}; P = {p["ref"]: p for p in C.PARTS}
+    tp = {p["val"]: p["at"][:2] for p in C.PARTS if p["ref"].startswith("TP")}; no = {p["val"]: p["ref"] for p in C.PARTS if p["ref"].startswith("TP")}
+    jack = lambda k: P[f"J{2 + k}"]["at"][:2]
+    top = [("bias", [pads["C33", "1"]], "Boost output (C33)", "53-84 V, sawtooth of 40-60 mV"), ("bias", [pads["L1", "2"]], "Boost switch (L1)", "0-85 V square wave. x10 probe only"), ("bias", [jack(k) for k in range(3)], "Tile connector shells", "53-84 V when the bias is on"),
+           ("sig", [tp[f"TIA{k}"] for k in range(3)], "Amplifier outputs: TP11, TP13, TP15", "1.5 V at rest, pulses go down"), ("sig", [pads[r, "2"] for r in ("R48", "R57", "R66")], "Hit lines 0, 1, 2 (R48, R57, R66, lower end)", "3.3 V while a pulse is over threshold"),
+           ("sig", [pads["R40", "1"]], "Test pulse (R40, right end)" if pads["R40", "1"][0] > pads["R40", "2"][0] else "Test pulse (R40, left end)", "3.3 V, 20 us long, 100 in a row"),
+           ("mcu", [P["J10"]["at"][:2]], "Tag-Connect debug port", "cable from this side, clip from the back"), ("mcu", [P["SW1"]["at"][:2]], "BOOT button", "hold at power-up to load firmware"), ("mcu", [P["D1"]["at"][:2]], "Status light", "2 flashes: bias off. 1 flash: counting"),
+           ("env", [P["J7"]["at"][:2]], "I2C port", "GND, 3.3 V, SDA, SCL: sniff the sensors here"), ("pwr", [P["J1"]["at"][:2]], "5V IN", "supply"), ("phone", [P["J9"]["at"][:2]], "PHONE", "computer or phone")]
+    bot = [("pwr", [tp["5V"]], no["5V"] + "  5V", "supply input"), ("pwr", [tp["GND"]], no["GND"] + "  GND", "ground for every probe"), ("pwr", [tp["3V3"]], no["3V3"] + "  3V3", "3.23-3.37 V"), ("pwr", [tp["3V3A"]], no["3V3A"] + "  3V3A", "3.23-3.37 V"), ("sig", [tp["VREF"]], no["VREF"] + "  VREF", "1.5 V baseline"),
+           ("mcu", [tp["SWCLK"]], no["SWCLK"] + "  SWCLK", "Debug Probe SC"), ("mcu", [tp["SWDIO"]], no["SWDIO"] + "  SWDIO", "Debug Probe SD"), ("mcu", [tp["RUN"]], no["RUN"] + "  RUN", "to GND: reset"), ("mcu", [tp["BOOT"]], no["BOOT"] + "  BOOT", "same as the button"), ("mcu", [tp[f"LED{k}"] for k in range(3)], "TP17-TP19  tile lights", "low while a light is on"),
+           ("bias", [tp["HV"]], no["HV"] + "  HV", "shared bias, up to 84 V"), ("bias", [tp[f"HVJ{k}"] for k in range(3)], "TP12, TP14, TP16  BIAS 0, 1, 2", "each tile's own bias, up to 84 V")]
+    s, ox, W = 17.0, 50, 2060; b = text(ox, 56, "Where to probe during bring-up", 38, w=700) + text(ox, 92, "Red numbers carry high voltage once the bias is on. With the bias off they sit near 4.5 V.", 22, MUT); y0 = 150
+    for side, L, name, first in (("top", top, "Front", 1), ("bottom", bot, "Back, as you see it when the board is turned over", 1 + len(top))):
+        subprocess.run(["kicad-cli", "pcb", "render", "-o", f"{T}/{side}.png", "--side", side, "-w", "2600", "--height", "1800", "--background", "transparent", "--zoom", "1.4", H + "/station/station.kicad_pcb"], check=True, capture_output=True); subprocess.run(["magick", f"{T}/{side}.png", "-trim", "+repage", f"{T}/{side}c.png"], check=True)
+        X, Y = (lambda x: ox + s * x) if side == "top" else (lambda x: ox + s * (C.W - x)), lambda y: y0 + s * y
+        b += text(ox, y0 - 16, name, 26, w=700) + f'<image x="{ox}" y="{y0}" width="{s*C.W}" height="{s*C.H}" preserveAspectRatio="none" opacity=".8" xlink:href="data:image/png;base64,{base64.b64encode(open(f"{T}/{side}c.png", "rb").read()).decode()}"/>'
+        for i, (c, pts, n, use) in enumerate(L):
+            for x, y in pts: b += f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="17" fill="{COL[c]}" stroke="#fff" stroke-width="3"/>' + text(X(x), Y(y) + 7, str(first + i), 19, "#fff", 700, "middle")
+            x, y = ox + s * C.W + 40, y0 + 18 + i * 65; b += f'<circle cx="{x+16}" cy="{y}" r="17" fill="{COL[c]}"/>' + text(x + 16, y + 7, str(first + i), 19, "#fff", 700, "middle") + text(x + 46, y + 1, n, 22, w=700) + text(x + 46, y + 27, use, 20, MUT)
+        y0 += s * C.H + 80
+    out("probes", W, y0 - 40, b)
+def asic():
+    b = DEFS + text(50, 58, "Proposed 8-channel front-end chip", 38, w=700) + text(50, 94, "Everything fast happens inside. High voltage, radio and processor stay outside.", 22, MUT)
+    b += f'<rect x="300" y="125" width="1150" height="800" rx="22" fill="none" stroke="{INK}" stroke-width="3" stroke-dasharray="10 8"/>' + text(325, 165, "CHIP: 3.9 x 5.1 mm, 180 nm", 24, w=700)
+    b += f'<rect x="325" y="190" width="1100" height="395" rx="16" fill="{COL["sig"]}" fill-opacity=".05"/>' + text(345, 225, "8 identical channels", 22, COL["sig"], 700)
+    b += bx(40, 270, 200, 110, "sig", "Light sensors", "up to 8 tiles", "clamp diodes outside") + bx(350, 270, 230, 110, "sig", "Input amplifier", "37 ohm, to 800 p.e.", "adjustable gain")
+    b += bx(660, 270, 250, 110, "sig", "Ring sampler", "2 banks of 256 cells", "50 MS/s to 1 GS/s") + bx(1000, 270, 200, 110, "sig", "Converter", "12 bits, 1 MS/s", "one per channel")
+    b += bx(350, 440, 230, 110, "bias", "Fine bias trim", "1.4 V range, and a", "dark-current meter") + bx(660, 440, 250, 110, "sig", "3 thresholds", "baseline correction", "start and end of pulse") + bx(1000, 440, 200, 110, "sig", "Peak hold", "height without", "reading the waveform")
+    b += ar([(240, 325), (346, 325)], "sig", 6) + ar([(580, 325), (656, 325)], "sig", 6) + ar([(910, 325), (996, 325)], "sig", 5) + ar([(465, 440), (465, 384)], "bias") + ar([(620, 325), (620, 495), (656, 495)], "sig") + ar([(910, 495), (996, 495)], "sig") + ar([(1100, 440), (1100, 384)], "sig")
+    b += bx(350, 640, 230, 110, "env", "Shared", "clock and references", "temperature, test pulse") + bx(660, 640, 250, 110, "mcu", "Coincidence logic", "choose tiles and window", "counts hits and live time") + bx(1000, 640, 400, 110, "mcu", "Event memory", "time, tiles, height, width, charge", "waveform when wanted")
+    b += ar([(785, 550), (785, 636)], "mcu") + ar([(910, 695), (996, 695)], "mcu") + ar([(1200, 325), (1310, 325), (1310, 636)], "sig", 5)
+    b += bx(1000, 800, 400, 95, "mcu", "SPI and two interrupt lines", "works with any small controller") + ar([(1200, 750), (1200, 796)], "mcu") + bx(1530, 790, 240, 115, "phone", "Controller", "nRF9151, RP2350", "or RP2040") + ar([(1400, 848), (1526, 848)], "mcu", 5, None, None, True)
+    b += bx(1530, 620, 240, 100, "bias", "Bias supply", "53-84 V, outside") + bx(350, 800, 230, 95, "env", "Outside signals in", "GPS pulse, radio pause") + ar([(580, 848), (785, 848), (785, 754)], "env") + ar([(1650, 790), (1650, 724)], "bias")
+    out("asic_blocks", 1800, 960, b)
+def sensor_chip():
+    b = DEFS + text(50, 58, "A chip with the light sensor inside", 38, w=700) + text(50, 94, "One chip sits on each tile. Every cell answers yes or no, so photons are counted, not measured.", 22, MUT)
+    b += bx(40, 270, 210, 120, "sig", "Tile fiber", "both ends, 1 mm each", "pressed on the chip") + f'<rect x="330" y="130" width="1000" height="560" rx="22" fill="none" stroke="{INK}" stroke-width="3" stroke-dasharray="10 8"/>' + text(355, 170, "CHIP: about 3.1 x 1.5 mm, 180 nm with light-sensor cells", 24, w=700)
+    b += bx(365, 230, 260, 200, "sig", "Light cells", "2.4 x 1.2 mm", "about 3,000 cells", "noisy ones switched off") + bx(720, 270, 240, 120, "mcu", "Photon counter", "photons in 50 ns", "hit at 8 or more") + bx(1050, 270, 245, 120, "mcu", "Hit record", "time, photon count", "hits and dark counts")
+    b += bx(365, 520, 260, 110, "bias", "Cell voltage", "follows temperature", "low voltage, not 84 V") + bx(720, 520, 240, 110, "env", "Self-check", "thermometer", "test hits") + bx(1050, 520, 245, 110, "mcu", "Digital link", "one cable, 3.3 V", "power, data, hit line")
+    b += ar([(250, 330), (361, 330)], "sig", 6) + ar([(625, 330), (716, 330)], "sig") + ar([(960, 330), (1046, 330)], "mcu") + ar([(1172, 390), (1172, 516)], "mcu") + ar([(495, 520), (495, 434)], "bias") + ar([(840, 520), (840, 394)], "env")
+    b += bx(1430, 510, 300, 130, "phone", "Station controller", "RP2040 or nRF9151", "finds coincidences") + ar([(1295, 575), (1426, 575)], "mcu", 5, None, None, True)
+    out("sensor_chip_blocks", 1800, 730, b)
+def tile_section():
+    r = lambda x, y, w, h, c, o=1, st="none": f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{c}" fill-opacity="{o}" stroke="{st}" stroke-width="2"/>'
+    b = DEFS + text(50, 58, "A tile without fiber: yours, and what I would change", 38, w=700) + text(50, 94, "Cut through the middle. Thickness is drawn larger than life.", 22, MUT); Y = 250
+    for x0, t, new in ((60, "The tile you tested", 0), (940, "Suggested tile", 1)):
+        b += text(x0, 160, t, 28, w=700); W = 800; b += r(x0, Y, W, 210, COL["sig"], .16, COL["sig"])
+        for sx in ((x0 + 400,) if not new else (x0 + 200, x0 + 600)):
+            q = 0 if new else 26; b += r(sx - 62 - q, Y - 1, 124 + 2 * q, 58, "#FBE3A6" if new else "#FFFFFF", 1, "#C99A1E" if new else COL["sig"]) + r(sx - 36 - q, Y, 72 + 2 * q, 40, "#3B4252") + r(sx - 26 - q, Y + 40, 52 + 2 * q, 7, COL["mcu"])
+        b += r(x0 + (304 if not new else -8), Y - (20 if not new else 32), 192 if not new else W + 16, 20, COL["phone"], .85)
+        m = (f'M {x0+300} {Y-6} H {x0-8} V {Y+218} H {x0+W+8} V {Y-6} H {x0+500}' if not new else f'M {x0+134} {Y-6} H {x0-8} V {Y+218} H {x0+W+8} V {Y-6} H {x0+666} M {x0+266} {Y-6} H {x0+534}'); b += f'<path d="{m}" fill="none" stroke="#7A828E" stroke-width="7"/>'
+    L = lambda x, y, x1, y1, t, *l: text(x, y, t, 23, w=700) + "".join(text(x, y + 28 + 25 * i, q, 20, MUT) for i, q in enumerate(l)) + f'<line x1="{x1}" y1="{y1}" x2="{x+10}" y2="{y-26}" stroke="{INK}" stroke-width="2"/>'
+    b += L(60, 540, 130, 468, "Mirror film", "keeps light in; white wrap", "gives about a third as much") + L(330, 540, 450, 306, "Air in the divot", "light bounces back at", "the plastic surface") + L(610, 540, 494, 293, "One sensor", "6 mm, soldered to", "the flush board")
+    b += L(940, 540, 1105, 306, "Clear silicone fill", "replaces the air: several", "times more light") + L(1240, 540, 1512, 293, "Two 3 mm sensors", "both must fire, so noise", "from one is ignored") + L(1540, 540, 1690, 236, "Board covers the tile", "over the mirror film, as", "the lid and the mount")
+    out("tile_section", 1800, 630, b)
 def layers():
     b = text(50, 58, "The four copper layers", 38, w=700) + text(50, 94, "Seen from the front. The second layer is one unbroken ground plane, so every signal has its return path right below it.", 22, MUT); s = 860
     for i, (l, t, c) in enumerate((("F", "1  Front: parts and signals", "#C83434"), ("In1", "2  Ground", "#4D7F4D"), ("In2", "3  Power areas", "#B07A00"), ("B", "4  Back: signals and test pads", "#2F6FC4"))):
@@ -125,4 +182,4 @@ def layers():
         x, y = 30 + (i % 2) * 890, 170 + (i // 2) * 570; b += text(x + 6, y - 14, t, 25, c, 700) + f'<image x="{x}" y="{y}" width="{s}" height="{s*46/79:.0f}" xlink:href="data:image/png;base64,{base64.b64encode(open(f"{T}/{l}c.png", "rb").read()).decode()}"/>'
     out("layers", 1800, 1270, b)
 def schematic(): subprocess.run(["kicad-cli", "sch", "export", "pdf", "-o", DOC + "/schematic.pdf", H + "/station/station.kicad_sch"], check=True, capture_output=True)
-if __name__ == "__main__": board_map(); blocks(); firmware(); wiring(); channel(); network(); tiles(); layers(); schematic()
+if __name__ == "__main__": board_map(); blocks(); firmware(); wiring(); channel(); network(); tiles(); probes(); layers(); asic(); sensor_chip(); tile_section(); schematic()
